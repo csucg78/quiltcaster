@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Features &amp; Studio Guide · Miriam's Quiltcaster</title>
+  <link rel="icon" type="image/png" href="favicon-v3.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-v3.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=109" />
+  <style>
+    .guide-shell {
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 2.25rem 1.5rem 4.5rem;
+    }
+
+    .guide-hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 2.2rem 2.25rem;
+      margin-bottom: 1.75rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .guide-hero-top {
+      display: flex;
+      align-items: center;
+      gap: 1.15rem;
+      margin-bottom: 1rem;
+    }
+
+    .guide-hero-avatar {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 14px rgba(34, 31, 26, 0.08);
+      flex-shrink: 0;
+    }
+
+    .guide-eyebrow {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.25rem;
+    }
+
+    .guide-hero h2 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.75rem, 3.4vw, 2.4rem);
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      line-height: 1.14;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .guide-lead {
+      font-size: 1rem;
+      line-height: 1.65;
+      color: var(--text);
+      margin: 0 0 1.25rem;
+      max-width: 78ch;
+    }
+
+    .guide-lead-sub {
+      font-size: 0.9rem;
+      line-height: 1.6;
+      color: var(--text-muted);
+      margin: 0 0 1.5rem;
+      max-width: 78ch;
+    }
+
+    .guide-cta-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .guide-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 2rem;
+    }
+
+    .guide-stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 1rem 1.1rem;
+      box-shadow: var(--shadow);
+    }
+
+    .guide-stat-num {
+      display: block;
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      color: var(--accent);
+      line-height: 1.1;
+      margin-bottom: 0.25rem;
+    }
+
+    .guide-stat-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      display: block;
+    }
+
+    .guide-stat-note {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 0.15rem;
+    }
+
+    .guide-section {
+      margin-bottom: 2rem;
+    }
+
+    .guide-section-head {
+      margin-bottom: 0.95rem;
+    }
+
+    .guide-section-head h3 {
+      font-family: var(--font-serif);
+      font-size: 1.5rem;
+      font-weight: 400;
+      color: var(--text);
+      margin: 0 0 0.25rem;
+    }
+
+    .guide-section-head p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.25rem 1.35rem;
+    }
+
+    .feature-card h4 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0 0 0.45rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .feature-badge {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: #fbf3ee;
+      border: 1px solid #efd5c9;
+      padding: 0.1rem 0.42rem;
+      border-radius: 999px;
+    }
+
+    .feature-card p {
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin: 0 0 0.65rem;
+    }
+
+    .feature-card p:last-child {
+      margin-bottom: 0;
+    }
+
+    .feature-list {
+      margin: 0;
+      padding-left: 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.34rem;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    .feature-list code,
+    .shortcut-table code {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      background: #f5efe6;
+      border: 1px solid var(--border);
+      padding: 0.06rem 0.34rem;
+      border-radius: 4px;
+    }
+
+    .gen-category-block {
+      margin-bottom: 1.35rem;
+    }
+
+    .gen-category-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .gen-category-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--accent);
+      margin: 0 0 0.6rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .gen-category-title::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .gen-example-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.7rem;
+    }
+
+    .gen-example-card {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.65rem 0.8rem;
+      box-shadow: 0 2px 8px rgba(34, 31, 26, 0.04);
+    }
+
+    .gen-thumb {
+      width: 68px;
+      height: 68px;
+      border-radius: 6px;
+      border: 1px solid rgba(34, 31, 26, 0.18);
+      box-shadow: 0 2px 6px rgba(34, 31, 26, 0.1);
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .gen-example-info {
+      min-width: 0;
+    }
+
+    .gen-example-name {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.18rem;
+    }
+
+    .gen-example-desc {
+      display: block;
+      font-size: 0.77rem;
+      line-height: 1.42;
+      color: var(--text-muted);
+    }
+
+    .preset-sizes-card {
+      margin-top: 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.25rem 1.35rem;
+    }
+
+    .preset-sizes-card h4 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0 0 0.35rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .preset-sizes-card > p {
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: var(--text-muted);
+      margin: 0 0 0.85rem;
+    }
+
+    .preset-sizes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+
+    .preset-size-item {
+      background: #f8f4ed;
+      border: 1px solid #e6ddd0;
+      border-radius: 8px;
+      padding: 0.55rem 0.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.14rem;
+    }
+
+    .preset-size-name {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .preset-size-us {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .preset-size-metric {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .shortcut-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .shortcut-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    .shortcut-table th,
+    .shortcut-table td {
+      text-align: left;
+      padding: 0.62rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .shortcut-table th {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: #fcfaf7;
+    }
+
+    .shortcut-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    @media (max-width: 820px) {
+      .guide-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .feature-grid,
+      .gen-example-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .preset-sizes-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .guide-hero {
+        padding: 1.6rem 1.35rem;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .guide-shell {
+        padding: 1.25rem 0.9rem 3rem;
+      }
+      .guide-hero-top {
+        align-items: flex-start;
+      }
+      .guide-stats {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0.6rem;
+      }
+      .preset-sizes-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-icon" src="apple-touch-icon-v3.png" width="38" height="38" alt="Miriam" />
+      <div>
+        <h1>Miriam's Quiltcaster</h1>
+        <p class="tagline">A quilt design studio built on Samish Island.</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <a href="index.html" class="btn btn-primary">Open Quilt Studio →</a>
+    </div>
+  </header>
+
+  <main class="guide-shell">
+    <section class="guide-hero">
+      <div class="guide-hero-top">
+        <img class="guide-hero-avatar" src="icon-192-v3.png" width="64" height="64" alt="Miriam's Quiltcaster" />
+        <div>
+          <span class="guide-eyebrow">Studio Overview &amp; Feature Guide</span>
+          <h2>Design sew-ready quilts from photos, maps, math, or scratch.</h2>
+        </div>
+      </div>
+      <p class="guide-lead">
+        <strong>Miriam's Quiltcaster</strong> is a browser-based pixel and Half-Square Triangle (HST) quilt design studio built on Samish Island, Washington. Drop in a favorite photograph, pull live satellite or topographic maps of a meaningful place, explore 50 mathematical, art-historical, and decorative pattern generators, or sketch freehand on a blank canvas—then download a complete, print-ready sewing pattern matched to real quilt-shop fabrics.
+      </p>
+      <p class="guide-lead-sub">
+        Everything runs <strong>100% locally in your browser</strong> with no account, no cloud uploads, and automatic local draft recovery so you never lose work in progress.
+      </p>
+      <div class="guide-cta-row">
+        <a href="index.html" class="btn btn-primary">Start Designing a Quilt</a>
+        <a href="changelog.html" class="btn btn-secondary">View Release Changelog</a>
+      </div>
+    </section>
+
+    <section class="guide-stats" aria-label="Capabilities at a glance">
+      <div class="guide-stat-card">
+        <span class="guide-stat-num">4 Ways</span>
+        <span class="guide-stat-label">To Start a Quilt</span>
+        <span class="guide-stat-note">Photo, Blank Canvas, 50 Generators, or .quilt file</span>
+      </div>
+      <div class="guide-stat-card">
+        <span class="guide-stat-num">5 Grids</span>
+        <span class="guide-stat-label">Layouts + 45° HSTs</span>
+        <span class="guide-stat-note">Square, Staggered, Brick, Subway &amp; Half-Drop</span>
+      </div>
+      <div class="guide-stat-card">
+        <span class="guide-stat-num">10+ Lines</span>
+        <span class="guide-stat-label">Real Fabric Catalogs</span>
+        <span class="guide-stat-note">Kona, Bella, Century, Liberty, Kaffe &amp; custom prints</span>
+      </div>
+      <div class="guide-stat-card">
+        <span class="guide-stat-num">2 PDFs</span>
+        <span class="guide-stat-label">Print-Ready Exports</span>
+        <span class="guide-stat-note">1-page Design Sheet &amp; multi-page Pattern Booklet</span>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>1. Four Ways to Begin</h3>
+        <p>Start from an heirloom photograph, a blank design wall, procedural art, or a saved project.</p>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>Photo-to-Quilt Conversion <span class="feature-badge">Perceptual Lab</span></h4>
+          <p>Drop any portrait, pet, landscape, or artwork onto the studio to quantize it into crisp fabric blocks.</p>
+          <ul class="feature-list">
+            <li><strong>Interactive Non-Destructive Crop:</strong> Frame your subject with freeform, <code>1:1</code>, <code>3:4</code>, <code>4:3</code>, or exact target quilt aspect locks, and optionally re-extract palette colors from the cropped region.</li>
+            <li><strong>Hold for Original:</strong> Press and hold at any time to compare your quilt block translation against the source photo.</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>Blank Canvas &amp; Project Files <span class="feature-badge">.quilt + Auto-Save</span></h4>
+          <p>Sketch original quilt blocks from scratch or pick up right where you left off.</p>
+          <ul class="feature-list">
+            <li><strong>Blank Canvas Mode:</strong> Opens directly in Paint mode with a curated starter palette; import a photo into your layout later if desired.</li>
+            <li><strong>Portable <code>.quilt</code> Files:</strong> Save and reopen complete editable projects—including custom prints, painted cells, HSTs, and generator settings.</li>
+            <li><strong>Safety &amp; Auto-Recovery:</strong> Automatic local browser draft saving plus an unsaved-work confirmation prompt before starting a new quilt.</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>Map &amp; Satellite Quilts <span class="feature-badge">GPS + Global Tiles</span></h4>
+          <p>Turn coastlines, islands, mountain ranges, or your own neighborhood into a geographic quilt.</p>
+          <ul class="feature-list">
+            <li><strong>Current Location Support:</strong> One-click browser geolocation with reverse-geocoded place names, or search any city, island, landmark, or <code>lat, lon</code>.</li>
+            <li><strong>4 Cartographic Layers:</strong> Overhead <em>Satellite Imagery</em>, label-free <em>Clean Street Map</em>, <em>Topographic Map</em>, and <em>Shaded Terrain &amp; Coast</em> across zoom levels <code>6–16</code>.</li>
+            <li><strong>Drag-to-Pan Reframing:</strong> Drag directly on the quilt canvas to pan across neighboring map tiles seamlessly.</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>One-Click Shuffle &amp; Live Properties <span class="feature-badge">50 Generators</span></h4>
+          <p>Explore mathematical, botanical, fractal, and heritage textile designs mapped to your fabric palette.</p>
+          <ul class="feature-list">
+            <li><strong>Smart Shuffle:</strong> Generates a fresh color-wheel harmonious palette and pairs it with a randomized pattern—including occasional maps centered on your current location.</li>
+            <li><strong>Live Properties &amp; Descriptions:</strong> Every generator includes a built-in plain-English description, custom sliders, palette-order reversal, and universal <code>Move X/Y</code>, <code>Scale</code>, and <code>Rotate</code> controls.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>2. Grid Geometries &amp; 45° Half-Square Triangles</h3>
+        <p>Dial in block resolution, staggered masonry layouts, and diagonal piecing precision.</p>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>Chunky ↔ Fine Resolution &amp; 5 Layouts</h4>
+          <ul class="feature-list">
+            <li><strong>Seamless Grid Scaling:</strong> Slide smoothly from bold 4-column modern blocks up to 80+ column mosaic detail—preserving hand-painted, flood-filled, and smoothed cells proportionally without blank borders.</li>
+            <li><strong>5 Piecing Geometries:</strong> <em>Square Grid (1:1)</em>, <em>Staggered Squares (1:1)</em>, <em>Brick / Running Bond (3:2)</em>, <em>Subway Tile (2:1)</em>, and <em>Vertical Brick / Half-Drop</em>.</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>Half-Square Triangle (HST) Engine</h4>
+          <ul class="feature-list">
+            <li><strong>Edge Refinement Mode:</strong> Automatically detects diagonal contours on photos <em>and</em> stepped boundaries on generated or painted quilts, placing clean single-seam 45° `/` and `\` HSTs while preserving crisp 90° corners.</li>
+            <li><strong>Mix Ratio Mode:</strong> Dial overall triangle-to-square balance from <code>0%</code> (all squares) to <code>100%</code> (all HSTs).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>3. Painting, Smoothing &amp; Direct Canvas Tools</h3>
+        <p>Refine individual blocks or paint entire quilts by hand with pixel-and-triangle precision.</p>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>Brushes, Split HSTs &amp; Flood Fill</h4>
+          <ul class="feature-list">
+            <li><strong>Solid &amp; Triangle Brushes:</strong> Paint solid squares (<code>B</code>), <code>/</code> HSTs (<code>/</code>), or <code>\</code> HSTs (<code>\</code>)—clicking either half of a square colors that exact triangle independently.</li>
+            <li><strong>Straight-Line Constraint:</strong> Hold <code>Shift</code> while clicking or dragging to snap strokes to crisp horizontal, vertical, or 45° diagonal lines, with <code>1×1</code>, <code>3×3</code>, and <code>5×5</code> brush sizes.</li>
+            <li><strong>Flood-Fill Bucket (<code>G</code> / <code>F</code>):</strong> Click to fill any contiguous region, or <code>Shift+Click</code> to replace every matching block across the entire quilt at once.</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>Smooth Brush, Eyedropper &amp; Hand Pan</h4>
+          <ul class="feature-list">
+            <li><strong>3-Pass Boundary Smooth Brush (<code>M</code>):</strong> Cleans up 1-cell stray nubs into solid squares, bevels stepped corners into 45° HSTs (when HST mode is enabled), and feathers sharp seams using intermediate colors from your active palette.</li>
+            <li><strong>Eyedropper &amp; Direct Color Picker:</strong> Press <code>I</code> (or <code>Alt+Click</code> anytime while painting) to sample any square or individual HST half with a live hover swatch preview, or spin the inline color wheel in the Paint bar.</li>
+            <li><strong>Hand Tool &amp; Overlays:</strong> Press <code>H</code> (or hold <code>Space</code>) to pan patterns, maps, crops, or painted blocks; toggle stitched <strong>Seams</strong> (<code>S</code>), <strong>Rule of Thirds</strong> guides, and full <strong>Undo / Redo History</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>4. Fabric Catalogs, Palette Mixer &amp; Custom Prints</h3>
+        <p>Match colors to real shop yardage or upload your own stash prints.</p>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>Real Quilt-Shop Solid &amp; Print Libraries</h4>
+          <ul class="feature-list">
+            <li><strong>100% Solid Defaults + Optional Prints:</strong> Match or snap palettes to <strong>Kona® Cotton Solids</strong>, <strong>Moda Bella Solids®</strong>, <strong>Andover Century Solids</strong>, <strong>Painter's Palette</strong>, <strong>Riley Blake Confetti Cottons™</strong>, <strong>Tula Pink Solids</strong>, <strong>Ruby Star Speckled</strong>, <strong>Liberty Tana Lawn®</strong>, <strong>Kaffe Fassett Collective</strong>, and <strong>Peppered Cottons</strong>.</li>
+            <li><strong>Custom Fabric Prints:</strong> Upload photos of fabrics from your own stash, adjust print scale, toggle repeat vs. fussy-cut preview, and manage <code>2–16</code> fabrics (<code>A–P</code>).</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>Color-Wheel Harmony Mixer &amp; Curated Sets</h4>
+          <ul class="feature-list">
+            <li><strong>8 Color-Wheel Rules:</strong> <em>Complementary</em>, <em>Split-Complementary</em>, <em>Analogous</em>, <em>Triadic</em>, <em>Tetradic</em>, <em>Monochromatic</em>, <em>Warm–Cool Split</em>, and <em>Golden Ratio</em>—with live Hue, Saturation, Value Contrast, contrast-preserving slot mapping, and one-click <strong>Snap Current</strong>.</li>
+            <li><strong>14 Curated Palettes:</strong> Including <em>Pacific Northwest</em>, <em>Desert Autumn</em>, <em>Nordic Minimalist</em>, <em>Sanzo Wada</em>, <em>Grand Budapest</em>, <em>Darjeeling</em>, <em>Bauhaus</em>, <em>Starry Night</em>, <em>Water Lilies</em>, <em>Viridis</em>, and more.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>5. Visual Gallery of All 50 Generators</h3>
+        <p>Miniature pixel-and-HST quilt previews of every generator—each adapts live to your palette, grid size, and HST settings inside the studio.</p>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Map &amp; Satellite (5)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="map:current" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Current Location (GPS)</span>
+              <span class="gen-example-desc">Turns live satellite or map imagery of your current location into a quilt—drag to pan.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="map:satellite" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Satellite Imagery</span>
+              <span class="gen-example-desc">Real overhead satellite photography for any city, island, shoreline, or landmark on Earth.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="map:voyager" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Clean Street Map</span>
+              <span class="gen-example-desc">Label-free street networks, harbors, and coastlines rendered in your fabric palette.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="map:topo" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Topographic Map</span>
+              <span class="gen-example-desc">Elevation bands, waterways, and trail terrain pulled from global map tiles.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="map:relief" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Shaded Terrain &amp; Coast</span>
+              <span class="gen-example-desc">Sunlit mountain ridges, valleys, and coastal contours with soft relief shading.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Classic &amp; Modern Quilt (8)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="gradient" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Color Wash &amp; Gradient</span>
+              <span class="gen-example-desc">Smooth color-wash checker fades and ombré blends across linear, radial, diamond, or conic shapes.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="monogram" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Text &amp; Initials Monogram</span>
+              <span class="gen-example-desc">Custom letters, initials, or words in 10 pixel &amp; heirloom quilt-block fonts with border frames.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="lone-star" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Lone Star Radiant</span>
+              <span class="gen-example-desc">Traditional radiating star medallion with concentric diamond color bands.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="tumbling-blocks" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Tumbling Blocks (3D)</span>
+              <span class="gen-example-desc">Classic isometric tumbling cubes shaded across light, medium, and dark fabrics.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="chevron" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Chevron / Herringbone</span>
+              <span class="gen-example-desc">Bold zigzag herringbone bands with adjustable peak count and stripe repeat.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="tartan" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Woven Tartan Plaid</span>
+              <span class="gen-example-desc">Crisp 2×2 twill plaid intersecting vertical warp and horizontal weft stripes.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="topo-map" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Topographic Contour Map</span>
+              <span class="gen-example-desc">Procedural island elevation contours inspired by hand-drawn survey maps.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="sunburst" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Sunburst / Compass Rays</span>
+              <span class="gen-example-desc">Radiating compass rays crossed by concentric sunburst rings.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Heritage &amp; Decorative (6)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="william-morris" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">William Morris Trellis &amp; Acanthus</span>
+              <span class="gen-example-desc">Arts &amp; Crafts botanical trellis with mirrored acanthus leaves, scrolling vines, and rosettes.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="art-deco" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Art Deco Fans &amp; Arches</span>
+              <span class="gen-example-desc">1920s Chrysler-inspired overlapping scalloped sunburst fans in staggered half-drop rows.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="art-nouveau" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Art Nouveau Whiplash Curves</span>
+              <span class="gen-example-desc">Flowing sinuous tendrils and leaded-glass ribbons inspired by Alphonse Mucha.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="seigaiha" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Japanese Seigaiha Waves</span>
+              <span class="gen-example-desc">Traditional overlapping concentric ocean-wave scales symbolizing calm and good fortune.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="moroccan-zellige" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Moroccan Zellige Tilework</span>
+              <span class="gen-example-desc">Interlocking 8-point Khatam star-and-cross Islamic geometric mosaic tessellation.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="bauhaus-grid" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Bauhaus Geometric Grid</span>
+              <span class="gen-example-desc">Modernist geometric modules mixing quarter-circles, Albers squares, and diagonals.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Art Movements &amp; Op Art (4)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="mondrian" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Mondrian / De Stijl Subdivision</span>
+              <span class="gen-example-desc">Recursive asymmetric rectangle splits with crisp dark sashing, Boogie-Woogie studs, and balanced color weights.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="gees-bend" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Gee's Bend / Improv Piecing</span>
+              <span class="gen-example-desc">Intentionally organic, slightly off-kilter strip blocks, wonky housetops, and freeform hand-improvised color fields.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="op-art" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Op Art Illusions</span>
+              <span class="gen-example-desc">Victor Vasarely 3D bulging spheres, Bridget Riley folded squares, spinning blaze vortices, and undulating ribbons.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="hst-blocks" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Native HST Classic Blocks</span>
+              <span class="gen-example-desc">True triangle-first layouts — Storm at Sea, Pinwheel Galaxy, Flying Geese Swarms, and Mariner's Compass.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Physics &amp; Organic (7)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="tide-moon" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Tide &amp; Moon Rhythm</span>
+              <span class="gen-example-desc">A Samish Island special — defaults to Samish Island, WA (or pick any coastal location / NOAA station) for high/low tide curves and lunar phases.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="perlin" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Perlin Noise &amp; Fluid Swirl</span>
+              <span class="gen-example-desc">2D gradient Perlin noise for domain-warped fluid currents, soft clouds, marbled silk, or mountain ridges.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="fire" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Flame &amp; Ember Simulation</span>
+              <span class="gen-example-desc">Rising turbulent flames and glowing ember plumes driven by buoyancy convection.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="chladni" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Chladni Acoustic Plates</span>
+              <span class="gen-example-desc">Standing-wave nodal resonance patterns formed on vibrating harmonic metal plates.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="turing" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Turing Reaction-Diffusion</span>
+              <span class="gen-example-desc">Organic coral labyrinths, leopard spots, and dividing cells modeled after Alan Turing.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="interference" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Moiré Wave Interference</span>
+              <span class="gen-example-desc">Overlapping concentric wave sources creating shimmering moiré ripple bands.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="voronoi" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Voronoi Stained Glass</span>
+              <span class="gen-example-desc">Cellular stained-glass mosaic partitioning the quilt around golden-ratio seed points.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Fractals (6)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="mandelbrot" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Mandelbrot Set</span>
+              <span class="gen-example-desc">The iconic infinitely detailed Mandelbrot fractal—zoom and pan into hidden spirals.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="burning-ship" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Burning Ship</span>
+              <span class="gen-example-desc">A dramatic jagged fractal silhouette resembling a blazing ship on turbulent waters.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="julia" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Julia Lace</span>
+              <span class="gen-example-desc">Swirling symmetrical Julia-set lacework controlled by complex seed coordinates.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="newton" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Newton Root Basins</span>
+              <span class="gen-example-desc">Polynomial root-finding basins creating stained-glass lobes and braided boundaries.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="sierpinski-carpet" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Sierpinski Carpet</span>
+              <span class="gen-example-desc">Recursive nested square fractal subdividing blocks into eight smaller frames.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="sierpinski-triangle" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Sierpinski Triangle</span>
+              <span class="gen-example-desc">Self-similar triangular gasket pieced with crisp 45° Half-Square Triangles.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Quilt Math &amp; Waves (6)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="kaleidoscope" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Kaleidoscope Medallion</span>
+              <span class="gen-example-desc">Mirrored radial medallion folding geometric facets around a central axis.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="kaleidoscope-hst" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Kaleidoscope Star (HST)</span>
+              <span class="gen-example-desc">8-way symmetric kaleidoscope star built specifically for 45° Half-Square Triangle piecing.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="bargello-wave" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Bargello Sine Wave</span>
+              <span class="gen-example-desc">Undulating Bargello color strips creating a flowing woven sine-wave ribbon illusion.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="fibonacci-spiral" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Fibonacci Golden Spiral</span>
+              <span class="gen-example-desc">Logarithmic golden-ratio spiral arms echoing nautilus shells and pinecones.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="truchet" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Truchet Labyrinth</span>
+              <span class="gen-example-desc">Interlocking diagonal labyrinth of rotated Half-Square Triangle Truchet tiles.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="log-cabin" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Log Cabin Concentric</span>
+              <span class="gen-example-desc">Traditional light-and-shadow Log Cabin rings stepping outward from a central hearth.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Botanical Close-Ups (4)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="orchid-macro" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Orchid Macro</span>
+              <span class="gen-example-desc">Bilaterally symmetric orchid petals radiating around a luminous speckled labellum throat.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="dahlia-macro" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Dahlia Macro</span>
+              <span class="gen-example-desc">Concentric staggered tiers of pointed dahlia petals blooming from a golden center.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="peony-macro" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Peony Macro</span>
+              <span class="gen-example-desc">Lush ruffled peony petals unfurling in soft, overlapping logarithmic whorls.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="sunflower-macro" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Sunflower Phyllotaxis</span>
+              <span class="gen-example-desc">Cross-spiral Fibonacci seed head surrounded by a double halo of golden petals.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gen-category-block">
+        <h4 class="gen-category-title">Algorithmic &amp; Primes (4)</h4>
+        <div class="gen-example-grid">
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="xor-mosaic" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Bitwise XOR Mosaic</span>
+              <span class="gen-example-desc">4-way symmetric tapestry weave generated from bitwise XOR coordinates modulo a prime.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="ulam-spiral" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Ulam Prime Spiral</span>
+              <span class="gen-example-desc">Integer spiral highlighting prime numbers along mysterious diagonal lattice lines.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="cellular-rule90" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Wolfram Cellular Automaton</span>
+              <span class="gen-example-desc">Elementary cellular rules (30, 90, 110, 150, 184) evolving row-by-row into lace and cones.</span>
+            </div>
+          </div>
+          <div class="gen-example-card">
+            <canvas class="gen-thumb" data-gen-id="hilbert" aria-hidden="true"></canvas>
+            <div class="gen-example-info">
+              <span class="gen-example-name">Hilbert Space-Filling Curve</span>
+              <span class="gen-example-desc">A single continuous space-filling curve snaking through every square without crossing.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>6. Sizing, Rotary Cutting Math &amp; Printable PDFs</h3>
+        <p>From screen mockup to rotary mat and sewing machine in US Imperial or Metric.</p>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h4>US &amp; Metric Sizing + Cutting Calculator</h4>
+          <ul class="feature-list">
+            <li><strong>Instant US / Metric Toggle:</strong> Switch seamlessly between <strong>Inches, Yards &amp; US Letter</strong> and <strong>Centimeters, Meters &amp; A4</strong>.</li>
+            <li><strong>Standard &amp; Custom Sizes:</strong> Presets from <em>Mini</em>, <em>Wall Hanging</em>, <em>Crib</em>, <em>Lap</em>, and <em>Throw</em> up to <em>Twin</em>, <em>Double</em>, <em>Queen</em>, and <em>King</em>—or type exact <code>W × H</code>, finished block size, and seam allowance.</li>
+            <li><strong>Rotary &amp; Yardage Math:</strong> Computes exact cut square dimensions, 2-at-a-time HST starter squares, WOF strips (<code>42"</code> / <code>106 cm</code> + 10% buffer), and per-swatch yardage.</li>
+            <li><strong>Quilting Rulers &amp; Working Units:</strong> Choose a standard quilting ruler (<code>5"</code>, <code>6½"</code>, <code>9½"</code>, or <code>15"</code>) or enter any custom ruler size to drive graduated preview rulers, on-canvas guide lines (<code>R</code>), PDF chart checkpoints, and ruler-sized sub-block assembly.</li>
+            <li><strong>Optional Border &amp; Double-Fold Binding Preview:</strong> Turn on a custom-width <strong>Border</strong> and/or <strong>Binding</strong> (<code>2 1/4"</code> or standard <code>2 1/2"</code> strips, with mitered corners) in any palette fabric or custom Kona solid to preview the finished bound quilt and get exact strip counts &amp; yardage.</li>
+          </ul>
+        </div>
+
+        <div class="feature-card">
+          <h4>Design Sheet &amp; Multi-Page Pattern Booklet</h4>
+          <ul class="feature-list">
+            <li><strong>1-Page Design Sheet PDF:</strong> Clean color overview with finished dimensions, ruler callouts, fabric swatches, piece counts, and shopping yardage table.</li>
+            <li><strong>Multi-Page Pattern Booklet PDF:</strong> Paginated assembly charts with letter/diagonal symbols (matching Square Grid, HSTs, and staggered Brick/Subway layouts 1:1), bold guide lines &amp; page breaks aligned to your chosen <strong>Quilting Ruler</strong>, choice of <strong>Row-by-Row</strong> or <strong>Ruler Sub-Block</strong> assembly, cutting checklist, and piecing instructions.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="preset-sizes-card">
+        <h4>Built-In Standard Quilt Size Presets <span class="feature-badge">9 Presets + Portrait / Landscape Flip</span></h4>
+        <p>Selecting any preset keeps your chosen finished block size fixed while automatically adjusting the grid count and framing your quilt or photo crop—and the <strong>Vertical / Horizontal orientation icons</strong> right beside the preset menu flip any size between Portrait and Landscape in one click:</p>
+        <div class="preset-sizes-grid">
+          <div class="preset-size-item">
+            <span class="preset-size-name">Mini</span>
+            <span class="preset-size-us">16×16" (12×12 to 20×20")</span>
+            <span class="preset-size-metric">30×30 to 50×50 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Wall Hanging</span>
+            <span class="preset-size-us">30×30" (20×20 to 40×40")</span>
+            <span class="preset-size-metric">50×50 to 100×100 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Crib</span>
+            <span class="preset-size-us">36×52"</span>
+            <span class="preset-size-metric">91×132 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Lap</span>
+            <span class="preset-size-us">40×50"</span>
+            <span class="preset-size-metric">102×127 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Throw</span>
+            <span class="preset-size-us">50×65"</span>
+            <span class="preset-size-metric">127×165 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Twin</span>
+            <span class="preset-size-us">68×86" (up to 70×90")</span>
+            <span class="preset-size-metric">173×218 to 178×229 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Double / Full</span>
+            <span class="preset-size-us">80×90" (up to 85×95")</span>
+            <span class="preset-size-metric">203×229 to 216×241 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">Queen</span>
+            <span class="preset-size-us">90×100" (90×95 to 90×108")</span>
+            <span class="preset-size-metric">229×241 to 229×274 cm</span>
+          </div>
+          <div class="preset-size-item">
+            <span class="preset-size-name">King</span>
+            <span class="preset-size-us">108×100" (108×95 to 110×108")</span>
+            <span class="preset-size-metric">274×241 to 279×274 cm</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-section-head">
+        <h3>7. Studio Keyboard Shortcuts</h3>
+        <p>Speed up painting, sampling, and previewing on desktop.</p>
+      </div>
+      <div class="shortcut-card">
+        <table class="shortcut-table">
+          <thead>
+            <tr>
+              <th>Key</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>P</code></td><td>Toggle Paint mode on / off</td></tr>
+            <tr><td><code>B</code> · <code>/</code> · <code>\</code></td><td>Select solid Fabric brush, <code>/</code> HST brush, or <code>\</code> HST brush</td></tr>
+            <tr><td><code>G</code> or <code>F</code></td><td>Flood-fill bucket (<code>Shift+Click</code> replaces all matching blocks across quilt)</td></tr>
+            <tr><td><code>I</code> or <code>Alt+Click</code></td><td>Eyedropper — sample fabric from any square or individual HST half</td></tr>
+            <tr><td><code>M</code></td><td>Smooth brush — soften boundaries with intermediate palette squares &amp; 45° HSTs</td></tr>
+            <tr><td><code>H</code> or hold <code>Space</code></td><td>Hand tool — drag to pan patterns, satellite maps, crops, or painted designs</td></tr>
+            <tr><td><code>[</code> and <code>]</code></td><td>Shrink or grow brush size (<code>1×1</code>, <code>3×3</code>, <code>5×5</code>)</td></tr>
+            <tr><td><code>1–9</code></td><td>Quick-select palette Fabrics <code>A–I</code> while painting</td></tr>
+            <tr><td><code>S</code></td><td>Show or hide stitched seam lines on the quilt preview</td></tr>
+            <tr><td><code>R</code></td><td>Show or hide quilting ruler working-unit grid lines on the quilt preview</td></tr>
+            <tr><td><code>Cmd/Ctrl + Z</code> / <code>Shift + Z</code></td><td>Undo / Redo any edit</td></tr>
+            <tr><td><code>Cmd/Ctrl + S</code></td><td>Save project as a <code>.quilt</code> file</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span>Miriam's Quiltcaster</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <span>Built on Samish Island</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <span>100% private — processed locally in your browser</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <a href="index.html" class="footer-link">Open Studio</a>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <a href="changelog.html" class="footer-link">Changelog</a>
+  </footer>
+  <script src="guide-gallery.js?v=118" defer></script>
+</body>
+</html>

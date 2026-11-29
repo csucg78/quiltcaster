@@ -99,6 +99,8 @@
   const finishedSizeInput = document.getElementById("finished-size-input");
   const seamAllowanceInput = document.getElementById("seam-allowance-input");
   const quiltPresetSelect = document.getElementById("quilt-preset-select");
+  const orientPortraitBtn = document.getElementById("orient-portrait-btn");
+  const orientLandscapeBtn = document.getElementById("orient-landscape-btn");
   const quiltWidthInput = document.getElementById("quilt-width-input");
   const quiltHeightInput = document.getElementById("quilt-height-input");
   const dimensionsSummary = document.getElementById("dimensions-summary");
@@ -109,6 +111,27 @@
   const hstCutLabel = document.getElementById("hst-cut-label");
   const hstCutSquareValue = document.getElementById("hst-cut-square-value");
   const wofNote = document.getElementById("wof-note");
+  const borderToggle = document.getElementById("border-toggle");
+  const borderControls = document.getElementById("border-controls");
+  const borderWidthInput = document.getElementById("border-width-input");
+  const borderSwatchChip = document.getElementById("border-swatch-chip");
+  const borderColorInput = document.getElementById("border-color-input");
+  const borderMaterialSelect = document.getElementById("border-material-select");
+  const borderYardageNote = document.getElementById("border-yardage-note");
+  const bindingToggle = document.getElementById("binding-toggle");
+  const bindingControls = document.getElementById("binding-controls");
+  const bindingStripBtns = document.querySelectorAll("[data-binding-strip]");
+  const bindingSwatchChip = document.getElementById("binding-swatch-chip");
+  const bindingColorInput = document.getElementById("binding-color-input");
+  const bindingMaterialSelect = document.getElementById("binding-material-select");
+  const bindingYardageNote = document.getElementById("binding-yardage-note");
+  const rulerOverlayBtn = document.getElementById("ruler-overlay-btn");
+  const rulerTopCanvas = document.getElementById("ruler-top-canvas");
+  const rulerSideCanvas = document.getElementById("ruler-side-canvas");
+  const rulerCustomRow = document.getElementById("ruler-custom-row");
+  const rulerSizeInput = document.getElementById("ruler-size-input");
+  const exportRulerSelect = document.getElementById("export-ruler-select");
+  const assemblyBlocksBtn = document.getElementById("assembly-blocks-btn");
   const previewRulerWidth = document.getElementById("preview-ruler-width");
   const previewRulerHeight = document.getElementById("preview-ruler-height");
   const cropSubtitle = document.getElementById("crop-subtitle");
@@ -236,6 +259,12 @@
       const factor = nextUnit === "cm" ? 2.54 : 1 / 2.54;
       state.finishedSquareSize = Math.round(state.finishedSquareSize * factor * 100) / 100;
       state.seamAllowance = Math.round(state.seamAllowance * factor * 100) / 100;
+      state.borderWidth = Math.round(state.borderWidth * factor * 100) / 100;
+      if (QUILTING_RULER_PRESETS[state.rulerPreset]) {
+        state.rulerSize = QUILTING_RULER_PRESETS[state.rulerPreset][nextUnit];
+      } else {
+        state.rulerSize = Math.round(state.rulerSize * factor * 10) / 10;
+      }
       if (state.targetQuiltSize) {
         state.targetQuiltSize = {
           ...state.targetQuiltSize,
@@ -250,6 +279,12 @@
     seamAllowanceInput.value = formatNumericInput(state.seamAllowance);
     finishedSizeInput.step = nextUnit === "cm" ? "0.5" : "0.25";
     seamAllowanceInput.step = nextUnit === "cm" ? "0.1" : "0.125";
+    if (borderWidthInput) {
+      borderWidthInput.value = formatNumericInput(state.borderWidth);
+      borderWidthInput.step = nextUnit === "cm" ? "0.5" : "0.25";
+    }
+    syncBindingStripLabels(nextUnit);
+    syncQuiltingRulerUI();
 
     syncRegionUI(nextUnit);
 
@@ -409,8 +444,27 @@
     },
     nextColorId: 1,
     showSeamLines: true,
+    showRulerOverlay: true,
     showThirdsOverlay: false,
     showingOriginal: false,
+    // Quilting Ruler working unit size (none, standard presets: 5", 6.5", 9.5", 15", or custom)
+    rulerPreset: "9.5",
+    lastActiveRulerPreset: "9.5",
+    rulerSize: 9.5,
+    // Optional Finished Quilt Border & Double-Fold Binding Visualization (off by default)
+    borderEnabled: false,
+    borderWidth: 3.0,
+    borderSource: "palette:0",
+    borderCustomHex: "#f4efe6",
+    borderUserPicked: false,
+    bindingEnabled: false,
+    bindingStripIn: 2.5, // 2.25 (2 1/4") or 2.5 (2 1/2" standard)
+    bindingSource: "palette:0",
+    bindingCustomHex: "#221f1a",
+    bindingUserPicked: false,
+    framePadPx: 0,
+    frameBorderPx: 0,
+    frameBindingPx: 0,
     // Physical quilt sizing
     unit: "in",
     finishedSquareSize: Number(finishedSizeInput.value) || 2.5,
@@ -1520,29 +1574,370 @@
     };
   }
 
+  function syncBindingStripLabels(unit = state.unit) {
+    bindingStripBtns.forEach((btn) => {
+      const val = Number(btn.dataset.bindingStrip);
+      const is225 = Math.abs(val - 2.25) < 0.05;
+      btn.textContent = unit === "cm" ? (is225 ? "5.7 cm" : "6.4 cm") : is225 ? '2 1/4"' : '2 1/2"';
+      const active = Math.abs(state.bindingStripIn - val) < 0.05;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    });
+  }
+
+  // Standard quilting ruler sizes (US inches & Metric cm equivalents)
+  const QUILTING_RULER_PRESETS = {
+    "5": { in: 5, cm: 12.5, inLabel: '5"', cmLabel: "12.5" },
+    "6.5": { in: 6.5, cm: 16.5, inLabel: '6½"', cmLabel: "16.5" },
+    "9.5": { in: 9.5, cm: 24, inLabel: '9½"', cmLabel: "24" },
+    "15": { in: 15, cm: 38, inLabel: '15"', cmLabel: "38" },
+  };
+
+  function computeAxisRulerStep(rulerSize, unitSpan, seam) {
+    const safeSpan = Math.max(0.1, unitSpan);
+    const safeSeam = Math.max(0, seam);
+    // Max whole sewn units whose unfinished span (including 2× seam allowance) fits under the acrylic ruler
+    const nUnfin = Math.floor((rulerSize - 2 * safeSeam + 1e-6) / safeSpan);
+    if (nUnfin >= 2) {
+      return { step: nUnfin, fitsUnfinished: true };
+    }
+    // If 2 units fit finished seam-to-seam (e.g. 2 × 2.5" = 5" on a 5" ruler), group by finished fit
+    const nFin = Math.floor((rulerSize + 1e-6) / safeSpan);
+    if (nFin >= 2) {
+      return { step: nFin, fitsUnfinished: false };
+    }
+    return { step: 1, fitsUnfinished: safeSpan + 2 * safeSeam <= rulerSize + 1e-6 };
+  }
+
+  function computeQuiltingRulerSpec() {
+    const unit = state.unit;
+    const isNone = state.rulerPreset === "none";
+    if (isNone) {
+      return {
+        unit,
+        isNone: true,
+        rulerSize: 0,
+        rulerLabel: "None",
+        stepCols: 0,
+        stepRows: 0,
+        blockCols: 8,
+        blockRows: 8,
+        blockLabel: "8×8",
+        finW: 0,
+        finH: 0,
+        unfinW: 0,
+        unfinH: 0,
+        isSquareUnit: true,
+        fitsUnfinished: false,
+        exactFit: false,
+      };
+    }
+    const rulerSize = Math.max(1, Number(state.rulerSize) || (unit === "cm" ? 24 : 9.5));
+    const finished = Math.max(0.1, state.finishedSquareSize);
+    const seam = Math.max(0, state.seamAllowance);
+    const uDims = getUnitFinishedDims(finished, state.gridLayout);
+    const xRes = computeAxisRulerStep(rulerSize, uDims.w, seam);
+    const yRes = computeAxisRulerStep(rulerSize, uDims.h, seam);
+    const stepCols = xRes.step;
+    const stepRows = yRes.step;
+    const finW = stepCols * uDims.w;
+    const finH = stepRows * uDims.h;
+    const unfinW = finW + 2 * seam;
+    const unfinH = finH + 2 * seam;
+    const isSquareUnit = stepCols === stepRows && Math.abs(finW - finH) < 0.01;
+    const exactFit =
+      xRes.fitsUnfinished &&
+      yRes.fitsUnfinished &&
+      Math.abs(unfinW - rulerSize) < 0.03 &&
+      Math.abs(unfinH - rulerSize) < 0.03;
+    return {
+      unit,
+      isNone: false,
+      rulerSize,
+      rulerLabel: formatMeasure(rulerSize, unit),
+      stepCols,
+      stepRows,
+      blockCols: Math.max(1, stepCols),
+      blockRows: Math.max(1, stepRows),
+      blockLabel: `${stepCols}×${stepRows}`,
+      finW,
+      finH,
+      unfinW,
+      unfinH,
+      isSquareUnit,
+      fitsUnfinished: xRes.fitsUnfinished && yRes.fitsUnfinished,
+      exactFit,
+    };
+  }
+
+  function syncQuiltingRulerUI() {
+    const unit = state.unit;
+    const spec = computeQuiltingRulerSpec();
+    const isNone = spec.isNone;
+    const isCustom = !isNone && (state.rulerPreset === "custom" || !QUILTING_RULER_PRESETS[state.rulerPreset]);
+    const activeVal = isNone ? "none" : isCustom ? "custom" : state.rulerPreset;
+
+    if (rulerCustomRow) {
+      rulerCustomRow.hidden = !isCustom;
+    }
+    if (rulerSizeInput) {
+      rulerSizeInput.step = unit === "cm" ? "0.5" : "0.25";
+      if (!isNone && document.activeElement !== rulerSizeInput) {
+        rulerSizeInput.value = formatNumericInput(spec.rulerSize);
+      }
+    }
+
+    if (exportRulerSelect) {
+      Array.from(exportRulerSelect.options).forEach((opt) => {
+        const preset = QUILTING_RULER_PRESETS[opt.value];
+        if (opt.value === "none") {
+          opt.textContent = "None";
+        } else if (preset) {
+          opt.textContent = unit === "cm" ? `${preset.cmLabel} cm Ruler` : `${preset.inLabel} Ruler`;
+        } else if (opt.value === "custom") {
+          opt.textContent = "Custom";
+        }
+      });
+      exportRulerSelect.value = activeVal;
+
+      let rulerTip = "No quilting ruler guides on preview or row charts (Blocks default to 8×8)";
+      if (!isNone) {
+        const unfinDesc = spec.isSquareUnit
+          ? formatMeasure(spec.unfinW, unit)
+          : `${formatMeasure(spec.unfinW, unit)} × ${formatMeasure(spec.unfinH, unit)}`;
+        const finDesc = spec.isSquareUnit
+          ? formatMeasure(spec.finW, unit)
+          : `${formatMeasure(spec.finW, unit)} × ${formatMeasure(spec.finH, unit)}`;
+        rulerTip = `${spec.rulerLabel} ruler → ${spec.stepCols}×${spec.stepRows} units · ${unfinDesc} unfinished (${finDesc} finished)`;
+      }
+      if (exportRulerSelect.hasAttribute("title")) exportRulerSelect.setAttribute("title", rulerTip);
+      else exportRulerSelect.dataset.uiTip = rulerTip;
+    }
+
+    if (assemblyBlocksBtn) {
+      assemblyBlocksBtn.textContent = `${spec.blockLabel} Blocks`;
+      const blockTip = isNone
+        ? "Piece manageable 8×8 square sub-blocks"
+        : `Piece ${spec.blockLabel} sub-blocks sized to your ${spec.rulerLabel} quilting ruler`;
+      if (assemblyBlocksBtn.hasAttribute("title")) assemblyBlocksBtn.setAttribute("title", blockTip);
+      else assemblyBlocksBtn.dataset.uiTip = blockTip;
+    }
+
+    if (rulerOverlayBtn) {
+      const shown = !isNone && state.showRulerOverlay;
+      rulerOverlayBtn.classList.toggle("is-toggled", shown);
+      rulerOverlayBtn.setAttribute("aria-pressed", shown ? "true" : "false");
+      const ovTip = isNone
+        ? "Quilting ruler is set to None — click to re-enable your quilting ruler grid (R)"
+        : `Show or hide ${spec.rulerLabel} quilting ruler lines (${spec.blockLabel} units) (R)`;
+      if (rulerOverlayBtn.hasAttribute("title")) rulerOverlayBtn.setAttribute("title", ovTip);
+      else rulerOverlayBtn.dataset.uiTip = ovTip;
+    }
+  }
+
+  function setRulerOverlayVisible(visible) {
+    state.showRulerOverlay = Boolean(visible);
+    if (state.showRulerOverlay && state.rulerPreset === "none") {
+      const restorePreset =
+        state.lastActiveRulerPreset && state.lastActiveRulerPreset !== "none" ? state.lastActiveRulerPreset : "9.5";
+      state.rulerPreset = restorePreset;
+      if (QUILTING_RULER_PRESETS[restorePreset]) {
+        state.rulerSize = QUILTING_RULER_PRESETS[restorePreset][state.unit];
+      }
+    }
+    syncQuiltingRulerUI();
+  }
+
+  function setQuiltingRulerPreset(presetKey, { focusCustom = false, enableOverlay = true, record = true } = {}) {
+    const unit = state.unit;
+    if (presetKey === "none") {
+      if (state.rulerPreset !== "none") {
+        state.lastActiveRulerPreset = state.rulerPreset;
+      }
+      state.rulerPreset = "none";
+      state.showRulerOverlay = false;
+    } else if (QUILTING_RULER_PRESETS[presetKey]) {
+      state.rulerPreset = presetKey;
+      state.lastActiveRulerPreset = presetKey;
+      state.rulerSize = QUILTING_RULER_PRESETS[presetKey][unit];
+      if (enableOverlay) state.showRulerOverlay = true;
+    } else {
+      state.rulerPreset = "custom";
+      state.lastActiveRulerPreset = "custom";
+      if (enableOverlay) state.showRulerOverlay = true;
+    }
+    syncQuiltingRulerUI();
+    if (focusCustom && rulerSizeInput) {
+      rulerSizeInput.focus();
+      rulerSizeInput.select();
+    }
+    if (state.image) {
+      renderQuilt();
+      if (record && (presetKey === "none" || QUILTING_RULER_PRESETS[presetKey])) {
+        const spec = computeQuiltingRulerSpec();
+        recordHistory(
+          spec.isNone ? "Quilting ruler: None" : `Quilting ruler: ${spec.rulerLabel} (${spec.blockLabel} units)`
+        );
+      }
+    }
+  }
+
+  function getLightestAndDarkestPaletteIdx() {
+    if (!state.palette || state.palette.length === 0) return { lightIdx: 0, darkIdx: 0 };
+    let lightIdx = 0;
+    let darkIdx = 0;
+    let maxL = -Infinity;
+    let minL = Infinity;
+    state.palette.forEach((c, idx) => {
+      const lum = luminance(c.r, c.g, c.b);
+      if (lum > maxL) {
+        maxL = lum;
+        lightIdx = idx;
+      }
+      if (lum < minL) {
+        minL = lum;
+        darkIdx = idx;
+      }
+    });
+    return { lightIdx, darkIdx };
+  }
+
+  function resolveFrameMaterial(sourceStr, customHex) {
+    if (typeof sourceStr === "string" && sourceStr.startsWith("palette:")) {
+      const idx = parseInt(sourceStr.slice(8), 10);
+      if (Number.isFinite(idx) && state.palette[idx]) {
+        const c = state.palette[idx];
+        return {
+          r: c.r,
+          g: c.g,
+          b: c.b,
+          hex: rgbToHex(c.r, c.g, c.b),
+          patternImg: c.patternImg || null,
+          patternDataUrl: c.patternDataUrl || null,
+          patternScale: c.patternScale || 1.0,
+          paletteIdx: idx,
+          label: `Fabric ${getFabricCode(idx)} (${getFabricDisplayName(c)})`,
+        };
+      }
+    }
+    const safeHex = /^#[0-9a-f]{6}$/i.test(customHex) ? customHex : "#f4efe6";
+    const [r, g, b] = hexToRgb(safeHex);
+    return {
+      r,
+      g,
+      b,
+      hex: safeHex,
+      patternImg: null,
+      patternDataUrl: null,
+      patternScale: 1.0,
+      paletteIdx: -1,
+      label: getColorName(r, g, b),
+    };
+  }
+
+  function syncFrameMaterialUI() {
+    const populateSelect = (sel, sourceStr, customHex, chipEl, colorInp) => {
+      if (!sel) return;
+      let normalizedSource = sourceStr;
+      if (typeof normalizedSource === "string" && normalizedSource.startsWith("palette:")) {
+        const idx = parseInt(normalizedSource.slice(8), 10);
+        if (!Number.isFinite(idx) || idx < 0 || idx >= state.palette.length) {
+          normalizedSource = state.palette.length > 0 ? "palette:0" : "custom";
+        }
+      } else {
+        normalizedSource = "custom";
+      }
+
+      sel.innerHTML = "";
+      state.palette.forEach((c, idx) => {
+        const opt = document.createElement("option");
+        opt.value = `palette:${idx}`;
+        opt.textContent = `Fabric ${getFabricCode(idx)} · ${getFabricDisplayName(c)}`;
+        if (normalizedSource === opt.value) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      const customOpt = document.createElement("option");
+      customOpt.value = "custom";
+      const [cr, cg, cb] = hexToRgb(/^#[0-9a-f]{6}$/i.test(customHex) ? customHex : "#f4efe6");
+      customOpt.textContent = `Custom · ${getColorName(cr, cg, cb)}`;
+      if (normalizedSource === "custom") customOpt.selected = true;
+      sel.appendChild(customOpt);
+
+      const mat = resolveFrameMaterial(normalizedSource, customHex);
+      if (chipEl) {
+        chipEl.style.backgroundColor = mat.hex;
+        chipEl.style.backgroundImage = mat.patternDataUrl ? `url("${mat.patternDataUrl}")` : "";
+      }
+      if (colorInp) {
+        colorInp.value = mat.hex;
+      }
+      return normalizedSource;
+    };
+
+    state.borderSource = populateSelect(
+      borderMaterialSelect,
+      state.borderSource,
+      state.borderCustomHex,
+      borderSwatchChip,
+      borderColorInput
+    ) || state.borderSource;
+    state.bindingSource = populateSelect(
+      bindingMaterialSelect,
+      state.bindingSource,
+      state.bindingCustomHex,
+      bindingSwatchChip,
+      bindingColorInput
+    ) || state.bindingSource;
+
+    if (borderToggle) borderToggle.checked = Boolean(state.borderEnabled);
+    if (borderControls) borderControls.hidden = !state.borderEnabled;
+    if (borderWidthInput && document.activeElement !== borderWidthInput) {
+      borderWidthInput.value = formatNumericInput(state.borderWidth);
+    }
+    if (bindingToggle) bindingToggle.checked = Boolean(state.bindingEnabled);
+    if (bindingControls) bindingControls.hidden = !state.bindingEnabled;
+    syncBindingStripLabels(state.unit);
+  }
+
   function calculateBackingAndBinding() {
     const unit = state.unit;
     const finished = Math.max(0.1, state.finishedSquareSize);
-    const quiltW = state.cols * finished;
-    const quiltH = state.rows * finished;
+    const seam = Math.max(0, state.seamAllowance);
+    const uDims = getUnitFinishedDims(finished, state.gridLayout);
+    const centerW = state.cols * uDims.w;
+    const centerH = state.rows * uDims.h;
+    const bdrW = state.borderEnabled ? Math.max(0.25, state.borderWidth) : 0;
+    const totalQuiltW = centerW + 2 * bdrW;
+    const totalQuiltH = centerH + 2 * bdrW;
 
-    // Binding: perimeter + 10" (25 cm) for corners/joins, 40" (102 cm) usable WOF, 2.5" (6.5 cm) strip width
-    const perimeter = 2 * (quiltW + quiltH);
-    const bindingExtra = unit === "in" ? 10 : 25;
-    const bindingWof = unit === "in" ? 40 : 102;
-    const bindingStripW = unit === "in" ? 2.5 : 6.5;
-    const bindingStrips = Math.ceil((perimeter + bindingExtra) / bindingWof);
-    const bindingLength = bindingStrips * bindingStripW;
+    // Border: 2 side strips (centerH) + 2 top/bottom strips (centerW + 2*bdrW) + join safety
+    const borderJoinExtra = unit === "in" ? 8 : 20;
+    const joinWof = unit === "in" ? 40 : 102;
+    const borderCutW = Math.max(0.25, state.borderWidth) + 2 * seam;
+    const borderLinear = 2 * centerH + 2 * (centerW + 2 * Math.max(0.25, state.borderWidth)) + borderJoinExtra;
+    const borderStrips = Math.max(4, Math.ceil(borderLinear / joinWof));
+    const borderLength = borderStrips * borderCutW * (1 + FABRIC_BUFFER);
 
-    // Backing: +8" (20 cm) quilting margin on both width and height
+    // Binding: outer perimeter + 12" (30 cm) for mitered corners & diagonal tail join
+    const perimeter = 2 * (totalQuiltW + totalQuiltH);
+    const bindingExtra = unit === "in" ? 12 : 30;
+    const is225 = Math.abs(state.bindingStripIn - 2.25) < 0.05;
+    const bindingStripW = unit === "in" ? (is225 ? 2.25 : 2.5) : is225 ? 5.7 : 6.4;
+    const bindingStrips = Math.max(4, Math.ceil((perimeter + bindingExtra) / joinWof));
+    const bindingLength = bindingStrips * bindingStripW * (1 + FABRIC_BUFFER);
+
+    // Backing: +8" (20 cm) longarm/basting margin on both width and height of finished top
     const margin = unit === "in" ? 8 : 20;
     const wof = getUsableWof(unit);
-    const backW = quiltW + margin;
-    const backH = quiltH + margin;
+    const backW = totalQuiltW + margin;
+    const backH = totalQuiltH + margin;
     const panels = Math.ceil(backW / wof);
     const backingLength = panels * backH;
 
     return {
+      borderCutW,
+      borderStrips,
+      borderAmount: formatFabricAmount(borderLength, unit),
       bindingStrips,
       bindingStripW,
       bindingAmount: formatFabricAmount(bindingLength, unit),
@@ -1554,6 +1949,34 @@
   function formatNumericInput(val) {
     const rounded = Math.round(val * 100) / 100;
     return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, "");
+  }
+
+  function syncOrientationButtons(quiltW, quiltH) {
+    if (!orientPortraitBtn || !orientLandscapeBtn) return;
+    const presetVal = quiltPresetSelect ? quiltPresetSelect.value : "custom";
+    const isSquarePreset = presetVal === "mini" || presetVal === "wall";
+    const isPortrait = !isSquarePreset && quiltH > quiltW + 0.05;
+    const isLandscape = !isSquarePreset && quiltW > quiltH + 0.05;
+
+    orientPortraitBtn.disabled = isSquarePreset;
+    orientLandscapeBtn.disabled = isSquarePreset;
+
+    orientPortraitBtn.classList.toggle("is-active", isPortrait);
+    orientPortraitBtn.setAttribute("aria-checked", isPortrait ? "true" : "false");
+
+    orientLandscapeBtn.classList.toggle("is-active", isLandscape);
+    orientLandscapeBtn.setAttribute("aria-checked", isLandscape ? "true" : "false");
+
+    const pTip = isSquarePreset
+      ? "Square preset — choose a rectangular size or Custom to flip orientation"
+      : "Vertical (Portrait) — flip quilt taller than wide";
+    const lTip = isSquarePreset
+      ? "Square preset — choose a rectangular size or Custom to flip orientation"
+      : "Horizontal (Landscape) — flip quilt wider than tall";
+    if (orientPortraitBtn.hasAttribute("title")) orientPortraitBtn.setAttribute("title", pTip);
+    else orientPortraitBtn.dataset.uiTip = pTip;
+    if (orientLandscapeBtn.hasAttribute("title")) orientLandscapeBtn.setAttribute("title", lTip);
+    else orientLandscapeBtn.dataset.uiTip = lTip;
   }
 
   function updateQuiltDimensions(skipInputEl = null) {
@@ -1614,8 +2037,28 @@
         ? `Yardage assumes 42" WOF + 10% buffer`
         : `Yardage assumes 106 cm WOF + 10% buffer`;
 
-    if (previewRulerWidth) previewRulerWidth.textContent = formatMeasure(quiltW, unit);
-    if (previewRulerHeight) previewRulerHeight.textContent = formatMeasure(quiltH, unit);
+    const bdrExtra = state.borderEnabled ? 2 * Math.max(0.25, state.borderWidth) : 0;
+    const totalFinishedW = quiltW + bdrExtra;
+    const totalFinishedH = quiltH + bdrExtra;
+    if (previewRulerWidth) previewRulerWidth.textContent = formatMeasure(totalFinishedW, unit);
+    if (previewRulerHeight) previewRulerHeight.textContent = formatMeasure(totalFinishedH, unit);
+
+    const frameCalc = calculateBackingAndBinding();
+    if (borderYardageNote) {
+      borderYardageNote.textContent = `Cut ${frameCalc.borderStrips} strips @ ${formatMeasure(
+        frameCalc.borderCutW,
+        unit
+      )} × WOF · ${frameCalc.borderAmount}`;
+    }
+    if (bindingYardageNote) {
+      bindingYardageNote.textContent = `Cut ${frameCalc.bindingStrips} strips @ ${formatMeasure(
+        frameCalc.bindingStripW,
+        unit
+      )} × WOF · ${frameCalc.bindingAmount}`;
+    }
+
+    syncOrientationButtons(quiltW, quiltH);
+    syncQuiltingRulerUI();
     updateSwatchCounts();
   }
 
@@ -2404,6 +2847,126 @@
     return { cellW, cellH };
   }
 
+  function computeFramePixels(cols, rows, cellW, cellH) {
+    const finished = Math.max(0.1, state.finishedSquareSize);
+    const uDims = getUnitFinishedDims(finished, state.gridLayout);
+    const pxPerUnit = cellW / Math.max(0.1, uDims.w);
+    const borderPx = state.borderEnabled ? Math.max(3, Math.round(Math.max(0.25, state.borderWidth) * pxPerUnit)) : 0;
+    const is225 = Math.abs(state.bindingStripIn - 2.25) < 0.05;
+    // Double-fold binding visible finished front rim: 2 1/4" strip -> 3/8" (0.375"), 2 1/2" strip -> 1/2" (0.5")
+    const bindingVisUnits = state.unit === "cm" ? (is225 ? 0.95 : 1.27) : is225 ? 0.375 : 0.5;
+    const bindingPx = state.bindingEnabled ? Math.max(3, Math.round(bindingVisUnits * pxPerUnit)) : 0;
+    const padPx = borderPx + bindingPx;
+    const innerW = cols * cellW;
+    const innerH = rows * cellH;
+    return {
+      borderPx,
+      bindingPx,
+      padPx,
+      innerW,
+      innerH,
+      totalW: innerW + 2 * padPx,
+      totalH: innerH + 2 * padPx,
+    };
+  }
+
+  function fillFrameMaterialRect(ctx, mat, x, y, w, h, squarePx, grayscale = false) {
+    if (w <= 0 || h <= 0) return;
+    if (grayscale) {
+      const g = Math.round(luminance(mat.r, mat.g, mat.b));
+      ctx.fillStyle = `rgb(${g},${g},${g})`;
+      ctx.fillRect(x, y, w, h);
+      return;
+    }
+    ctx.fillStyle = mat.hex;
+    ctx.fillRect(x, y, w, h);
+    if (mat.patternImg && mat.patternImg.complete && mat.patternImg.naturalWidth > 0) {
+      const tileSize = Math.max(12, Math.round(squarePx * (mat.patternScale || 1.0) * 1.4));
+      const patCanvas = document.createElement("canvas");
+      patCanvas.width = tileSize;
+      patCanvas.height = tileSize;
+      patCanvas.getContext("2d").drawImage(mat.patternImg, 0, 0, tileSize, tileSize);
+      const pat = ctx.createPattern(patCanvas, "repeat");
+      if (pat) {
+        ctx.save();
+        ctx.fillStyle = pat;
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawFramedQuiltToContext(ctx, cols, rows, cellW, cellH, { grayscale = false, showSeams = false } = {}) {
+    const squarePx = Math.min(cellW, cellH);
+    const fp = computeFramePixels(cols, rows, cellW, cellH);
+    const { borderPx, bindingPx, padPx, innerW, innerH, totalW, totalH } = fp;
+
+    // 1. Outer Double-Fold Binding with 45° Mitered Corners
+    if (bindingPx > 0) {
+      const bindMat = resolveFrameMaterial(state.bindingSource, state.bindingCustomHex);
+      fillFrameMaterialRect(ctx, bindMat, 0, 0, totalW, bindingPx, squarePx, grayscale);
+      fillFrameMaterialRect(ctx, bindMat, 0, totalH - bindingPx, totalW, bindingPx, squarePx, grayscale);
+      fillFrameMaterialRect(ctx, bindMat, 0, bindingPx, bindingPx, totalH - 2 * bindingPx, squarePx, grayscale);
+      fillFrameMaterialRect(ctx, bindMat, totalW - bindingPx, bindingPx, bindingPx, totalH - 2 * bindingPx, squarePx, grayscale);
+
+      ctx.save();
+      const bindLum = luminance(bindMat.r, bindMat.g, bindMat.b);
+      ctx.strokeStyle = bindLum < 95 ? "rgba(255, 255, 255, 0.28)" : "rgba(28, 24, 20, 0.28)";
+      ctx.lineWidth = 1;
+      // 45° mitered binding corner seams
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(bindingPx, bindingPx);
+      ctx.moveTo(totalW, 0); ctx.lineTo(totalW - bindingPx, bindingPx);
+      ctx.moveTo(0, totalH); ctx.lineTo(bindingPx, totalH - bindingPx);
+      ctx.moveTo(totalW, totalH); ctx.lineTo(totalW - bindingPx, totalH - bindingPx);
+      ctx.stroke();
+      // Inner binding attachment seam
+      ctx.strokeRect(bindingPx + 0.5, bindingPx + 0.5, totalW - 2 * bindingPx - 1, totalH - 2 * bindingPx - 1);
+      ctx.restore();
+    }
+
+    // 2. Quilt Border Frame (around patchwork center)
+    if (borderPx > 0) {
+      const bdrMat = resolveFrameMaterial(state.borderSource, state.borderCustomHex);
+      const bx = bindingPx;
+      const by = bindingPx;
+      const bw = totalW - 2 * bindingPx;
+      const bh = totalH - 2 * bindingPx;
+      fillFrameMaterialRect(ctx, bdrMat, bx, by, bw, borderPx, squarePx, grayscale);
+      fillFrameMaterialRect(ctx, bdrMat, bx, by + bh - borderPx, bw, borderPx, squarePx, grayscale);
+      fillFrameMaterialRect(ctx, bdrMat, bx, by + borderPx, borderPx, innerH, squarePx, grayscale);
+      fillFrameMaterialRect(ctx, bdrMat, bx + bw - borderPx, by + borderPx, borderPx, innerH, squarePx, grayscale);
+
+      if (showSeams) {
+        ctx.save();
+        const bdrLum = luminance(bdrMat.r, bdrMat.g, bdrMat.b);
+        ctx.strokeStyle = bdrLum < 95 ? "rgba(255, 255, 255, 0.22)" : "rgba(34, 31, 26, 0.18)";
+        ctx.lineWidth = 1;
+        // Classic straight-set border seams (side borders sewn first, top & bottom borders across) + inner patchwork seam
+        ctx.beginPath();
+        ctx.moveTo(bx, padPx + 0.5); ctx.lineTo(bx + bw, padPx + 0.5);
+        ctx.moveTo(bx, padPx + innerH - 0.5); ctx.lineTo(bx + bw, padPx + innerH - 0.5);
+        ctx.moveTo(padPx + 0.5, padPx); ctx.lineTo(padPx + 0.5, padPx + innerH);
+        ctx.moveTo(padPx + innerW - 0.5, padPx); ctx.lineTo(padPx + innerW - 0.5, padPx + innerH);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 3. Interior Patchwork Quilt Top
+    ctx.save();
+    if (padPx > 0) ctx.translate(padPx, padPx);
+    drawQuiltCellsToContext(ctx, cols, rows, squarePx, {
+      grayscale,
+      showSeams,
+      cellW,
+      cellH,
+    });
+    ctx.restore();
+
+    return fp;
+  }
+
   function renderQuilt() {
     if (!state.image || state.palette.length === 0) return;
 
@@ -2416,8 +2979,12 @@
     const squarePx = Math.min(cellW, cellH);
     state.layoutCellW = cellW;
     state.layoutCellH = cellH;
-    const canvasW = cols * cellW;
-    const canvasH = rows * cellH;
+    const fp = computeFramePixels(cols, rows, cellW, cellH);
+    state.framePadPx = fp.padPx;
+    state.frameBorderPx = fp.borderPx;
+    state.frameBindingPx = fp.bindingPx;
+    const canvasW = fp.totalW;
+    const canvasH = fp.totalH;
 
     if (quiltCanvas.width !== canvasW || quiltCanvas.height !== canvasH) {
       quiltCanvas.width = canvasW;
@@ -2427,7 +2994,12 @@
 
     assignGridCells();
     updateUnitBreakdownLabels();
-    updateSwatchCounts();
+    const activeInput = document.activeElement;
+    updateQuiltDimensions(
+      activeInput === quiltWidthInput || activeInput === quiltHeightInput || activeInput === finishedSizeInput
+        ? activeInput
+        : null
+    );
     updatePaintToolbarUI();
 
     if (state.showingOriginal) {
@@ -2437,14 +3009,215 @@
       return;
     }
 
-    drawQuiltCellsToContext(quiltCtx, cols, rows, squarePx, {
+    drawFramedQuiltToContext(quiltCtx, cols, rows, cellW, cellH, {
       grayscale: false,
       showSeams: state.showSeamLines,
-      cellW,
-      cellH,
     });
+    drawRulerGridOverlay(quiltCtx, cols, rows, cellW, cellH, fp);
     drawRuleOfThirdsOverlay(quiltCtx, canvasW, canvasH);
     drawPaintCursorOverlay(squarePx);
+    drawGraduatedEdgeRulers(cols, rows, cellW, cellH, fp);
+  }
+
+  function drawRulerGridOverlay(ctx, cols, rows, cellW, cellH, fp) {
+    if (!state.showRulerOverlay || !cols || !rows) return;
+    const spec = computeQuiltingRulerSpec();
+    if (spec.isNone) return;
+    const stepCols = spec.stepCols;
+    const stepRows = spec.stepRows;
+    if (stepCols < 2 && stepRows < 2) return;
+
+    const padPx = fp ? fp.padPx : state.framePadPx || 0;
+    const innerW = cols * cellW;
+    const innerH = rows * cellH;
+    const scale = Math.max(1, Math.min(quiltCanvas.width, quiltCanvas.height) / 720);
+
+    const traceLines = () => {
+      ctx.beginPath();
+      if (stepCols >= 2) {
+        for (let c = stepCols; c < cols; c += stepCols) {
+          const x = Math.round(padPx + c * cellW) + 0.5;
+          ctx.moveTo(x, padPx);
+          ctx.lineTo(x, padPx + innerH);
+        }
+      }
+      if (stepRows >= 2) {
+        for (let r = stepRows; r < rows; r += stepRows) {
+          const y = Math.round(padPx + r * cellH) + 0.5;
+          ctx.moveTo(padPx, y);
+          ctx.lineTo(padPx + innerW, y);
+        }
+      }
+      ctx.stroke();
+    };
+
+    ctx.save();
+    ctx.lineCap = "butt";
+    // Soft light halo beneath warm terracotta quilting-ruler line so it reads on dark & light fabrics
+    ctx.strokeStyle = "rgba(255, 252, 245, 0.62)";
+    ctx.lineWidth = 2.6 * scale;
+    traceLines();
+
+    ctx.strokeStyle = "rgba(184, 77, 44, 0.78)";
+    ctx.lineWidth = 1.25 * scale;
+    traceLines();
+    ctx.restore();
+  }
+
+  function drawGraduatedEdgeRulers(cols, rows, cellW, cellH, fp) {
+    if (!rulerTopCanvas || !rulerSideCanvas || !quiltCanvas) return;
+    const cssW = parseFloat(quiltCanvas.style.width) || quiltCanvas.clientWidth || 0;
+    const cssH = parseFloat(quiltCanvas.style.height) || quiltCanvas.clientHeight || 0;
+    if (cssW < 20 || cssH < 20 || !fp || !fp.totalW || !fp.totalH) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const spec = computeQuiltingRulerSpec();
+    const uDims = getUnitFinishedDims(Math.max(0.1, state.finishedSquareSize), state.gridLayout);
+    const scaleX = cssW / fp.totalW;
+    const scaleY = cssH / fp.totalH;
+    const padX = fp.padPx * scaleX;
+    const padY = fp.padPx * scaleY;
+    const pxCellW = cellW * scaleX;
+    const pxCellH = cellH * scaleY;
+
+    // 1. Top Horizontal Graduated Quilting Ruler
+    const topH = 26;
+    const topW = Math.round(cssW);
+    if (rulerTopCanvas.width !== Math.round(topW * dpr) || rulerTopCanvas.height !== Math.round(topH * dpr)) {
+      rulerTopCanvas.width = Math.round(topW * dpr);
+      rulerTopCanvas.height = Math.round(topH * dpr);
+    }
+    const tCtx = rulerTopCanvas.getContext("2d");
+    tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tCtx.clearRect(0, 0, topW, topH);
+
+    // Baseline & outer end caps
+    tCtx.strokeStyle = "rgba(154, 145, 132, 0.6)";
+    tCtx.lineWidth = 1;
+    tCtx.beginPath();
+    tCtx.moveTo(0.5, topH - 0.5);
+    tCtx.lineTo(topW - 0.5, topH - 0.5);
+    tCtx.moveTo(0.5, topH - 10);
+    tCtx.lineTo(0.5, topH);
+    tCtx.moveTo(topW - 0.5, topH - 10);
+    tCtx.lineTo(topW - 0.5, topH);
+    tCtx.stroke();
+
+    // Minor unit ticks along patchwork span
+    if (pxCellW >= 4.5) {
+      tCtx.strokeStyle = "rgba(154, 145, 132, 0.48)";
+      tCtx.beginPath();
+      for (let c = 0; c <= cols; c++) {
+        if (spec.stepCols >= 2 && c > 0 && c < cols && c % spec.stepCols === 0) continue;
+        const x = Math.round(padX + c * pxCellW) + 0.5;
+        tCtx.moveTo(x, topH - 4);
+        tCtx.lineTo(x, topH);
+      }
+      tCtx.stroke();
+    }
+
+    // Major Quilting Ruler working-unit ticks & checkpoint numbers
+    const badgeW = previewRulerWidth ? previewRulerWidth.offsetWidth + 16 : 64;
+    const centerMinX = topW / 2 - badgeW / 2;
+    const centerMaxX = topW / 2 + badgeW / 2;
+    if (spec.stepCols >= 2) {
+      const majorStepPx = spec.stepCols * pxCellW;
+      tCtx.strokeStyle = "rgba(184, 77, 44, 0.85)";
+      tCtx.fillStyle = "rgba(120, 108, 94, 0.92)";
+      tCtx.font = '600 9px "JetBrains Mono", ui-monospace, monospace';
+      tCtx.textAlign = "center";
+      tCtx.textBaseline = "bottom";
+      let lastLabelX = -100;
+      tCtx.beginPath();
+      for (let c = spec.stepCols; c < cols; c += spec.stepCols) {
+        const x = Math.round(padX + c * pxCellW) + 0.5;
+        tCtx.moveTo(x, topH - 9);
+        tCtx.lineTo(x, topH);
+        const lbl = formatMeasure(c * uDims.w, state.unit);
+        const halfLblW = tCtx.measureText(lbl).width / 2 + 4;
+        if (
+          majorStepPx >= 26 &&
+          x - lastLabelX >= Math.max(32, halfLblW * 2) &&
+          (x + halfLblW < centerMinX - 4 || x - halfLblW > centerMaxX + 4) &&
+          x - halfLblW > 6 &&
+          x + halfLblW < topW - 6
+        ) {
+          tCtx.fillText(lbl, x, topH - 11);
+          lastLabelX = x;
+        }
+      }
+      tCtx.stroke();
+    }
+
+    // 2. Right Vertical Graduated Quilting Ruler
+    const sideW = 28;
+    const sideH = Math.round(cssH);
+    if (rulerSideCanvas.width !== Math.round(sideW * dpr) || rulerSideCanvas.height !== Math.round(sideH * dpr)) {
+      rulerSideCanvas.width = Math.round(sideW * dpr);
+      rulerSideCanvas.height = Math.round(sideH * dpr);
+    }
+    const sCtx = rulerSideCanvas.getContext("2d");
+    sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sCtx.clearRect(0, 0, sideW, sideH);
+
+    sCtx.strokeStyle = "rgba(154, 145, 132, 0.6)";
+    sCtx.lineWidth = 1;
+    sCtx.beginPath();
+    sCtx.moveTo(0.5, 0.5);
+    sCtx.lineTo(0.5, sideH - 0.5);
+    sCtx.moveTo(0, 0.5);
+    sCtx.lineTo(10, 0.5);
+    sCtx.moveTo(0, sideH - 0.5);
+    sCtx.lineTo(10, sideH - 0.5);
+    sCtx.stroke();
+
+    if (pxCellH >= 4.5) {
+      sCtx.strokeStyle = "rgba(154, 145, 132, 0.48)";
+      sCtx.beginPath();
+      for (let r = 0; r <= rows; r++) {
+        if (spec.stepRows >= 2 && r > 0 && r < rows && r % spec.stepRows === 0) continue;
+        const y = Math.round(padY + r * pxCellH) + 0.5;
+        sCtx.moveTo(0, y);
+        sCtx.lineTo(4, y);
+      }
+      sCtx.stroke();
+    }
+
+    const badgeH = previewRulerHeight ? previewRulerHeight.offsetHeight + 16 : 64;
+    const centerMinY = sideH / 2 - badgeH / 2;
+    const centerMaxY = sideH / 2 + badgeH / 2;
+    if (spec.stepRows >= 2) {
+      const majorStepPy = spec.stepRows * pxCellH;
+      sCtx.strokeStyle = "rgba(184, 77, 44, 0.85)";
+      sCtx.fillStyle = "rgba(120, 108, 94, 0.92)";
+      sCtx.font = '600 9px "JetBrains Mono", ui-monospace, monospace';
+      sCtx.textAlign = "center";
+      sCtx.textBaseline = "bottom";
+      let lastLabelY = -100;
+      sCtx.beginPath();
+      for (let r = spec.stepRows; r < rows; r += spec.stepRows) {
+        const y = Math.round(padY + r * pxCellH) + 0.5;
+        sCtx.moveTo(0, y);
+        sCtx.lineTo(9, y);
+        const lbl = formatMeasure(r * uDims.h, state.unit);
+        const halfLblW = sCtx.measureText(lbl).width / 2 + 4;
+        if (
+          majorStepPy >= 26 &&
+          y - lastLabelY >= Math.max(32, halfLblW * 2) &&
+          (y + halfLblW < centerMinY - 4 || y - halfLblW > centerMaxY + 4) &&
+          y - halfLblW > 6 &&
+          y + halfLblW < sideH - 6
+        ) {
+          sCtx.save();
+          sCtx.translate(11, y);
+          sCtx.rotate(Math.PI / 2);
+          sCtx.fillText(lbl, 0, 0);
+          sCtx.restore();
+          lastLabelY = y;
+        }
+      }
+      sCtx.stroke();
+    }
   }
 
   function drawRuleOfThirdsOverlay(ctx, w, h) {
@@ -3143,6 +3916,7 @@
       paletteGrid.appendChild(item);
     });
     renderPaintFabricStrip();
+    syncFrameMaterialUI();
   }
 
   // --- Image Ingestion ---
@@ -3579,8 +4353,9 @@
     // Grid columns
     state.cols = syncSliderBoundsForCols(clampNumber(s.cols, MIN_COLS, HARD_MAX_COLS, state.cols));
 
-    // Seam lines & Half-Square Triangles
+    // Seam lines, Quilting Ruler & Half-Square Triangles
     setSeamLinesVisible(s.showSeamLines !== false);
+    setRulerOverlayVisible(s.showRulerOverlay !== false);
     state.hstEnabled = Boolean(s.hstEnabled);
     setHstPlacementMode(s.hstMode === "ratio" ? "ratio" : "edges");
     state.hstEdgeSensitivity = Math.round(clampNumber(s.hstEdgeSensitivity, 5, 100, 55));
@@ -3623,10 +4398,34 @@
     state.unit = unit;
     state.finishedSquareSize = clampNumber(s.finishedSquareSize, 0.1, 100, unit === "in" ? 2.5 : 6.5);
     state.seamAllowance = clampNumber(s.seamAllowance, 0, 10, unit === "in" ? 0.25 : 0.6);
+    state.rulerPreset =
+      s.rulerPreset === "none" || s.rulerPreset === "custom" || QUILTING_RULER_PRESETS[s.rulerPreset]
+        ? s.rulerPreset
+        : "9.5";
+    state.rulerSize = clampNumber(
+      s.rulerSize,
+      1,
+      150,
+      QUILTING_RULER_PRESETS[state.rulerPreset] ? QUILTING_RULER_PRESETS[state.rulerPreset][unit] : unit === "in" ? 9.5 : 24
+    );
+    state.borderEnabled = Boolean(s.borderEnabled);
+    state.borderWidth = clampNumber(s.borderWidth, 0.25, 60, unit === "in" ? 3.0 : 7.5);
+    state.borderSource = typeof s.borderSource === "string" ? s.borderSource : "palette:0";
+    state.borderCustomHex = typeof s.borderCustomHex === "string" && /^#[0-9a-f]{6}$/i.test(s.borderCustomHex) ? s.borderCustomHex : "#f4efe6";
+    state.borderUserPicked = Boolean(s.borderEnabled || s.borderSource);
+    state.bindingEnabled = Boolean(s.bindingEnabled);
+    state.bindingStripIn = Math.abs(Number(s.bindingStripIn) - 2.25) < 0.05 ? 2.25 : 2.5;
+    state.bindingSource = typeof s.bindingSource === "string" ? s.bindingSource : "palette:0";
+    state.bindingCustomHex = typeof s.bindingCustomHex === "string" && /^#[0-9a-f]{6}$/i.test(s.bindingCustomHex) ? s.bindingCustomHex : "#221f1a";
+    state.bindingUserPicked = Boolean(s.bindingEnabled || s.bindingSource);
     finishedSizeInput.value = formatNumericInput(state.finishedSquareSize);
     seamAllowanceInput.value = formatNumericInput(state.seamAllowance);
     finishedSizeInput.step = unit === "cm" ? "0.5" : "0.25";
     seamAllowanceInput.step = unit === "cm" ? "0.1" : "0.125";
+    if (borderWidthInput) {
+      borderWidthInput.value = formatNumericInput(state.borderWidth);
+      borderWidthInput.step = unit === "cm" ? "0.5" : "0.25";
+    }
     syncRegionUI(unit);
 
     // Palette (exact colors + optional uploaded fabric prints)
@@ -3740,6 +4539,9 @@
       cols: state.cols,
       gridLayout: state.gridLayout,
       showSeamLines: state.showSeamLines,
+      showRulerOverlay: state.showRulerOverlay,
+      rulerPreset: state.rulerPreset,
+      rulerSize: state.rulerSize,
       hstEnabled: state.hstEnabled,
       hstMode: state.hstMode,
       hstEdgeSensitivity: state.hstEdgeSensitivity,
@@ -3751,6 +4553,14 @@
       regionMode: state.unit === "cm" ? "metric" : "us",
       finishedSquareSize: state.finishedSquareSize,
       seamAllowance: state.seamAllowance,
+      borderEnabled: state.borderEnabled,
+      borderWidth: state.borderWidth,
+      borderSource: state.borderSource,
+      borderCustomHex: state.borderCustomHex,
+      bindingEnabled: state.bindingEnabled,
+      bindingStripIn: state.bindingStripIn,
+      bindingSource: state.bindingSource,
+      bindingCustomHex: state.bindingCustomHex,
       preset: quiltPresetSelect ? quiltPresetSelect.value : "custom",
       targetQuiltSize: state.targetQuiltSize ? { ...state.targetQuiltSize } : null,
       crop: { ...state.crop },
@@ -3799,6 +4609,12 @@
       cols: Math.round(clampNumber(raw.cols, MIN_COLS, HARD_MAX_COLS, state.cols)),
       gridLayout: GRID_LAYOUTS[raw.gridLayout] ? raw.gridLayout : "grid",
       showSeamLines: raw.showSeamLines !== false,
+      showRulerOverlay: raw.showRulerOverlay !== false,
+      rulerPreset:
+        raw.rulerPreset === "none" || raw.rulerPreset === "custom" || QUILTING_RULER_PRESETS[raw.rulerPreset]
+          ? raw.rulerPreset
+          : "9.5",
+      rulerSize: clampNumber(raw.rulerSize, 1, 150, unit === "in" ? 9.5 : 24),
       hstEnabled: Boolean(raw.hstEnabled),
       hstMode: raw.hstMode === "ratio" ? "ratio" : "edges",
       hstEdgeSensitivity: Math.round(clampNumber(raw.hstEdgeSensitivity, 5, 100, 55)),
@@ -3809,6 +4625,14 @@
       unit,
       finishedSquareSize: clampNumber(raw.finishedSquareSize, 0.1, 100, unit === "in" ? 2.5 : 6.5),
       seamAllowance: clampNumber(raw.seamAllowance, 0, 10, unit === "in" ? 0.25 : 0.6),
+      borderEnabled: Boolean(raw.borderEnabled),
+      borderWidth: clampNumber(raw.borderWidth, 0.25, 60, unit === "in" ? 3.0 : 7.5),
+      borderSource: typeof raw.borderSource === "string" ? raw.borderSource : "palette:0",
+      borderCustomHex: typeof raw.borderCustomHex === "string" && /^#[0-9a-f]{6}$/i.test(raw.borderCustomHex) ? raw.borderCustomHex : "#f4efe6",
+      bindingEnabled: Boolean(raw.bindingEnabled),
+      bindingStripIn: Math.abs(Number(raw.bindingStripIn) - 2.25) < 0.05 ? 2.25 : 2.5,
+      bindingSource: typeof raw.bindingSource === "string" ? raw.bindingSource : "palette:0",
+      bindingCustomHex: typeof raw.bindingCustomHex === "string" && /^#[0-9a-f]{6}$/i.test(raw.bindingCustomHex) ? raw.bindingCustomHex : "#221f1a",
       preset: typeof raw.preset === "string" ? raw.preset : "custom",
       targetQuiltSize,
       crop: { x: cx, y: cy, w: cw, h: ch },
@@ -3844,6 +4668,9 @@
       state.cols = syncSliderBoundsForCols(snap.cols);
       state.gridLayout = GRID_LAYOUTS[snap.gridLayout] ? snap.gridLayout : "grid";
       setSeamLinesVisible(snap.showSeamLines);
+      state.rulerPreset = snap.rulerPreset || "9.5";
+      state.rulerSize = snap.rulerSize || (snap.unit === "cm" ? 24 : 9.5);
+      setRulerOverlayVisible(snap.showRulerOverlay);
       state.hstEnabled = snap.hstEnabled;
       setHstPlacementMode(snap.hstMode);
       state.hstEdgeSensitivity = snap.hstEdgeSensitivity;
@@ -3861,6 +4688,14 @@
       state.unit = snap.unit;
       state.finishedSquareSize = snap.finishedSquareSize;
       state.seamAllowance = snap.seamAllowance;
+      state.borderEnabled = Boolean(snap.borderEnabled);
+      state.borderWidth = snap.borderWidth;
+      state.borderSource = snap.borderSource;
+      state.borderCustomHex = snap.borderCustomHex;
+      state.bindingEnabled = Boolean(snap.bindingEnabled);
+      state.bindingStripIn = snap.bindingStripIn;
+      state.bindingSource = snap.bindingSource;
+      state.bindingCustomHex = snap.bindingCustomHex;
       state.targetQuiltSize = snap.targetQuiltSize ? { ...snap.targetQuiltSize } : null;
       if (quiltPresetSelect) quiltPresetSelect.value = snap.preset || "custom";
 
@@ -3868,6 +4703,10 @@
       seamAllowanceInput.value = formatNumericInput(state.seamAllowance);
       finishedSizeInput.step = state.unit === "cm" ? "0.5" : "0.25";
       seamAllowanceInput.step = state.unit === "cm" ? "0.1" : "0.125";
+      if (borderWidthInput) {
+        borderWidthInput.value = formatNumericInput(state.borderWidth);
+        borderWidthInput.step = state.unit === "cm" ? "0.5" : "0.25";
+      }
       syncRegionUI(state.unit);
 
       setAssemblyMode(snap.assemblyMode);
@@ -4216,6 +5055,9 @@
         cols: state.cols,
         gridLayout: state.gridLayout,
         showSeamLines: state.showSeamLines,
+        showRulerOverlay: state.showRulerOverlay,
+        rulerPreset: state.rulerPreset,
+        rulerSize: state.rulerSize,
         hstEnabled: state.hstEnabled,
         hstMode: state.hstMode,
         hstEdgeSensitivity: state.hstEdgeSensitivity,
@@ -4227,6 +5069,14 @@
         unit: state.unit,
         finishedSquareSize: state.finishedSquareSize,
         seamAllowance: state.seamAllowance,
+        borderEnabled: state.borderEnabled,
+        borderWidth: state.borderWidth,
+        borderSource: state.borderSource,
+        borderCustomHex: state.borderCustomHex,
+        bindingEnabled: state.bindingEnabled,
+        bindingStripIn: state.bindingStripIn,
+        bindingSource: state.bindingSource,
+        bindingCustomHex: state.bindingCustomHex,
         pageSize: pageSizeSelect.value,
         assemblyMode: assemblyModeSelect.value,
         crop: state.crop,
@@ -4303,7 +5153,10 @@
   // --- Event Wiring ---
 
   // Drop zone click / keyboard
-  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("a, button")) return;
+    fileInput.click();
+  });
   dropZone.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -4475,6 +5328,9 @@
       resizeRafId = 0;
       if (state.image && quiltCanvas.width > 0 && quiltCanvas.height > 0) {
         sizePreviewCanvas(quiltCanvas.width, quiltCanvas.height);
+        const cellW = state.layoutCellW || Math.round(quiltCanvas.width / Math.max(1, state.cols));
+        const cellH = state.layoutCellH || Math.round(quiltCanvas.height / Math.max(1, state.rows));
+        drawGraduatedEdgeRulers(state.cols, state.rows, cellW, cellH, computeFramePixels(state.cols, state.rows, cellW, cellH));
       }
       if (cropStage && !cropStage.hidden) {
         renderCropCanvas();
@@ -4489,6 +5345,9 @@
     const frameObserver = new ResizeObserver(() => {
       if (state.image && quiltCanvas.width > 0 && quiltCanvas.height > 0) {
         sizePreviewCanvas(quiltCanvas.width, quiltCanvas.height);
+        const cellW = state.layoutCellW || Math.round(quiltCanvas.width / Math.max(1, state.cols));
+        const cellH = state.layoutCellH || Math.round(quiltCanvas.height / Math.max(1, state.rows));
+        drawGraduatedEdgeRulers(state.cols, state.rows, cellW, cellH, computeFramePixels(state.cols, state.rows, cellW, cellH));
       }
     });
     frameObserver.observe(canvasFrame);
@@ -4499,6 +5358,40 @@
       setSeamLinesVisible(!state.showSeamLines);
       renderQuilt();
       recordHistory(state.showSeamLines ? "Show seam lines" : "Hide seam lines");
+    });
+  }
+
+  if (rulerOverlayBtn) {
+    rulerOverlayBtn.addEventListener("click", () => {
+      const nextVis = state.rulerPreset === "none" ? true : !state.showRulerOverlay;
+      setRulerOverlayVisible(nextVis);
+      renderQuilt();
+      recordHistory(state.showRulerOverlay ? "Show quilting ruler grid" : "Hide quilting ruler grid");
+    });
+  }
+
+  if (rulerSizeInput) {
+    rulerSizeInput.addEventListener("input", () => {
+      const val = parseFloat(rulerSizeInput.value);
+      if (!Number.isNaN(val) && val >= 1 && val <= 150) {
+        state.rulerPreset = "custom";
+        state.lastActiveRulerPreset = "custom";
+        state.rulerSize = val;
+        if (!state.showRulerOverlay) state.showRulerOverlay = true;
+        syncQuiltingRulerUI();
+        if (state.image) {
+          renderQuilt();
+          const spec = computeQuiltingRulerSpec();
+          recordHistory(`Quilting ruler: ${spec.rulerLabel} (${spec.blockLabel} units)`, "ruler-size");
+        }
+      }
+    });
+  }
+
+  if (exportRulerSelect) {
+    exportRulerSelect.addEventListener("change", () => {
+      const key = exportRulerSelect.value;
+      setQuiltingRulerPreset(key, { focusCustom: key === "custom", enableOverlay: key !== "none", record: true });
     });
   }
 
@@ -4665,9 +5558,172 @@
       if (!Number.isFinite(wIn) || !Number.isFinite(hIn)) return;
 
       const scale = state.unit === "cm" ? 2.54 : 1;
+      let targetW = wIn * scale;
+      let targetH = hIn * scale;
+      if (Math.abs(wIn - hIn) > 0.05 && state.preferredOrientation) {
+        const minD = Math.min(targetW, targetH);
+        const maxD = Math.max(targetW, targetH);
+        targetW = state.preferredOrientation === "portrait" ? minD : maxD;
+        targetH = state.preferredOrientation === "portrait" ? maxD : minD;
+      }
       const presetName = opt.textContent.split("·")[0].split("(")[0].trim();
-      applyTargetQuiltSize(wIn * scale, hIn * scale, null, presetName);
+      applyTargetQuiltSize(targetW, targetH, null, presetName);
       recordHistory(`Size preset: ${presetName}`);
+    });
+  }
+
+  function setQuiltOrientation(mode) {
+    if (!state.image || (mode !== "portrait" && mode !== "landscape")) return;
+    const presetVal = quiltPresetSelect ? quiltPresetSelect.value : "custom";
+    if (presetVal === "mini" || presetVal === "wall") return;
+
+    state.preferredOrientation = mode;
+    const uDims = getUnitFinishedDims(state.finishedSquareSize, state.gridLayout);
+    const curW = state.targetQuiltSize ? state.targetQuiltSize.w : state.cols * uDims.w;
+    const curH = state.targetQuiltSize ? state.targetQuiltSize.h : state.rows * uDims.h;
+
+    let nextW = curW;
+    let nextH = curH;
+    if (Math.abs(curW - curH) < 0.05) {
+      // On a square Custom canvas (e.g. 70x70), reshape cleanly to a classic 3:4 / 4:3 quilt ratio
+      const side = Math.max(4, curW);
+      const shorter = Math.max(4, Math.round((side * 0.75) / uDims.w) * uDims.w);
+      nextW = mode === "portrait" ? shorter : side;
+      nextH = mode === "portrait" ? side : shorter;
+    } else {
+      const minD = Math.min(curW, curH);
+      const maxD = Math.max(curW, curH);
+      nextW = mode === "portrait" ? minD : maxD;
+      nextH = mode === "portrait" ? maxD : minD;
+    }
+
+    if (Math.abs(nextW - curW) < 0.05 && Math.abs(nextH - curH) < 0.05) {
+      syncOrientationButtons(curW, curH);
+      return;
+    }
+
+    const activeLabel = state.targetQuiltSize?.label || null;
+    applyTargetQuiltSize(nextW, nextH, null, activeLabel);
+    recordHistory(`Orientation: ${mode === "portrait" ? "Vertical (Portrait)" : "Horizontal (Landscape)"}`);
+  }
+
+  if (orientPortraitBtn) {
+    orientPortraitBtn.addEventListener("click", () => setQuiltOrientation("portrait"));
+  }
+  if (orientLandscapeBtn) {
+    orientLandscapeBtn.addEventListener("click", () => setQuiltOrientation("landscape"));
+  }
+
+  // Optional Quilt Border & Double-Fold Binding Listeners
+  if (borderToggle) {
+    borderToggle.addEventListener("change", () => {
+      state.borderEnabled = borderToggle.checked;
+      if (state.borderEnabled && !state.borderUserPicked && state.palette.length > 0) {
+        const { lightIdx } = getLightestAndDarkestPaletteIdx();
+        state.borderSource = `palette:${lightIdx}`;
+        state.borderUserPicked = true;
+      }
+      syncFrameMaterialUI();
+      if (state.image) {
+        renderQuilt();
+        recordHistory(state.borderEnabled ? `Added ${formatMeasure(state.borderWidth, state.unit)} border` : "Hid border");
+      }
+    });
+  }
+
+  if (borderWidthInput) {
+    borderWidthInput.addEventListener("input", () => {
+      const val = parseFloat(borderWidthInput.value);
+      if (!Number.isNaN(val) && val >= 0.25 && val <= 60) {
+        state.borderWidth = val;
+        if (state.image) {
+          renderQuilt();
+          recordHistory(`Border width: ${formatMeasure(val, state.unit)}`, "border-width");
+        }
+      }
+    });
+  }
+
+  if (borderMaterialSelect) {
+    borderMaterialSelect.addEventListener("change", () => {
+      state.borderSource = borderMaterialSelect.value;
+      state.borderUserPicked = true;
+      syncFrameMaterialUI();
+      if (state.image) {
+        renderQuilt();
+        const mat = resolveFrameMaterial(state.borderSource, state.borderCustomHex);
+        recordHistory(`Border fabric: ${mat.label}`);
+      }
+    });
+  }
+
+  if (borderColorInput) {
+    borderColorInput.addEventListener("input", () => {
+      state.borderCustomHex = borderColorInput.value;
+      state.borderSource = "custom";
+      state.borderUserPicked = true;
+      syncFrameMaterialUI();
+      if (state.image) renderQuilt();
+    });
+    borderColorInput.addEventListener("change", () => {
+      const mat = resolveFrameMaterial("custom", state.borderCustomHex);
+      recordHistory(`Border color: ${mat.label}`);
+    });
+  }
+
+  if (bindingToggle) {
+    bindingToggle.addEventListener("change", () => {
+      state.bindingEnabled = bindingToggle.checked;
+      if (state.bindingEnabled && !state.bindingUserPicked && state.palette.length > 0) {
+        const { darkIdx } = getLightestAndDarkestPaletteIdx();
+        state.bindingSource = `palette:${darkIdx}`;
+        state.bindingUserPicked = true;
+      }
+      syncFrameMaterialUI();
+      if (state.image) {
+        renderQuilt();
+        recordHistory(state.bindingEnabled ? "Added double-fold binding" : "Hid binding");
+      }
+    });
+  }
+
+  bindingStripBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = Math.abs(Number(btn.dataset.bindingStrip) - 2.25) < 0.05 ? 2.25 : 2.5;
+      if (Math.abs(state.bindingStripIn - val) < 0.01) return;
+      state.bindingStripIn = val;
+      syncBindingStripLabels(state.unit);
+      if (state.image) {
+        renderQuilt();
+        recordHistory(`Binding strip: ${val === 2.25 ? '2 1/4"' : '2 1/2"'}`);
+      }
+    });
+  });
+
+  if (bindingMaterialSelect) {
+    bindingMaterialSelect.addEventListener("change", () => {
+      state.bindingSource = bindingMaterialSelect.value;
+      state.bindingUserPicked = true;
+      syncFrameMaterialUI();
+      if (state.image) {
+        renderQuilt();
+        const mat = resolveFrameMaterial(state.bindingSource, state.bindingCustomHex);
+        recordHistory(`Binding fabric: ${mat.label}`);
+      }
+    });
+  }
+
+  if (bindingColorInput) {
+    bindingColorInput.addEventListener("input", () => {
+      state.bindingCustomHex = bindingColorInput.value;
+      state.bindingSource = "custom";
+      state.bindingUserPicked = true;
+      syncFrameMaterialUI();
+      if (state.image) renderQuilt();
+    });
+    bindingColorInput.addEventListener("change", () => {
+      const mat = resolveFrameMaterial("custom", state.bindingCustomHex);
+      recordHistory(`Binding color: ${mat.label}`);
     });
   }
 
@@ -5193,16 +6249,15 @@
     const maxDim = grayscale ? 420 : 960;
     const { cellW, cellH } = getCanvasUnitPixels(cols, rows, maxDim);
     const sq = Math.min(cellW, cellH);
+    const fp = computeFramePixels(cols, rows, cellW, cellH);
     const off = document.createElement("canvas");
-    off.width = cols * cellW;
-    off.height = rows * cellH;
+    off.width = fp.totalW;
+    off.height = fp.totalH;
     const ctx = off.getContext("2d");
 
-    drawQuiltCellsToContext(ctx, cols, rows, sq, {
+    drawFramedQuiltToContext(ctx, cols, rows, cellW, cellH, {
       grayscale,
       showSeams: sq >= 6,
-      cellW,
-      cellH,
     });
 
     return {
@@ -5233,7 +6288,21 @@
       const unitAspect = layoutCfg.aspect || 1.0;
       const assemblyMode = assemblyModeSelect ? assemblyModeSelect.value : "rows";
       const isBlockMode = !isStaggeredLayout && assemblyMode === "blocks";
-      const BLOCK_SIZE = 8;
+      const rulerSpec = computeQuiltingRulerSpec();
+      const hasRulerGuides = !rulerSpec.isNone;
+      const blockCols = Math.max(1, rulerSpec.blockCols || 8);
+      const blockRows = Math.max(1, rulerSpec.blockRows || 8);
+      const blockDimsLabel = `${blockCols}\u00d7${blockRows}`;
+      const rulerUnfinStr = hasRulerGuides
+        ? rulerSpec.isSquareUnit
+          ? formatPdfMeasure(rulerSpec.unfinW, state.unit)
+          : `${formatPdfMeasure(rulerSpec.unfinW, state.unit)} \u00d7 ${formatPdfMeasure(rulerSpec.unfinH, state.unit)}`
+        : "";
+      const rulerFinStr = hasRulerGuides
+        ? rulerSpec.isSquareUnit
+          ? formatPdfMeasure(rulerSpec.finW, state.unit)
+          : `${formatPdfMeasure(rulerSpec.finW, state.unit)} \u00d7 ${formatPdfMeasure(rulerSpec.finH, state.unit)}`
+        : "";
 
       const doc = new jsPDF({ orientation: "portrait", unit: "in", format: isA4 ? "a4" : "letter" });
       doc.setLineHeightFactor(1.42);
@@ -5394,7 +6463,16 @@
             : `${formatPdfMeasure(cutSize, unit)} \u00d7 ${formatPdfMeasure(cutSize, unit)}`,
         ],
         ["SEAM ALLOWANCE", formatPdfMeasure(seam, unit)],
-        ["ASSEMBLY STYLE", isBlockMode ? "8\u00d78 Sub-Blocks" : "Row-by-Row"],
+        [
+          hasRulerGuides ? "ASSEMBLY / RULER" : "ASSEMBLY STYLE",
+          isBlockMode
+            ? hasRulerGuides
+              ? `${blockDimsLabel} Blocks (${rulerSpec.rulerLabel} ruler)`
+              : `${blockDimsLabel} Sub-Blocks`
+            : hasRulerGuides
+              ? `Rows (${rulerSpec.rulerLabel} ruler)`
+              : "Row-by-Row",
+        ],
       ];
 
       const specColW = contentW / 3;
@@ -5815,6 +6893,9 @@
         useCutSquare
           ? `Dashed terracotta inner box shows the ${formatPdfMeasure(finished, unit)} finished square (${formatPdfMeasure(seam, unit)} seam margin).`
           : `Pre-wash and press fabrics before rotary cutting if you normally do.`,
+        ...(hasRulerGuides
+          ? [`Active Quilting Ruler (${rulerSpec.rulerLabel}): work in ${blockDimsLabel} unit sections (${rulerUnfinStr} unfinished / ${rulerFinStr} finished).`]
+          : []),
       ];
 
       checks.forEach((item) => {
@@ -6077,8 +7158,13 @@
       );
 
       // ================= PAGE 4+: 03 · ANNOTATED QUILT LAYOUT MAP =================
-      const maxColsPerPage = isBlockMode ? 24 : 20;
-      const maxRowsPerPage = isBlockMode ? 24 : 26;
+      const alignChunkToRuler = (target, step) => {
+        if (step <= 1 || step > target) return target;
+        const mult = Math.floor(target / step) * step;
+        return mult >= Math.max(8, step) ? mult : target;
+      };
+      const maxColsPerPage = hasRulerGuides || isBlockMode ? alignChunkToRuler(isBlockMode ? 24 : 22, blockCols) : 20;
+      const maxRowsPerPage = hasRulerGuides || isBlockMode ? alignChunkToRuler(isBlockMode ? 24 : 26, blockRows) : 26;
       const colChunks = Math.ceil(cols / maxColsPerPage);
       const rowChunks = Math.ceil(rows / maxRowsPerPage);
       const totalSections = colChunks * rowChunks;
@@ -6113,8 +7199,12 @@
           doc.setFontSize(8.1);
           doc.setTextColor(108, 100, 88);
           const guideDesc = isBlockMode
-            ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Terracotta lines mark 8\u00d78 Sub-Blocks  \u00b7  Arrows show pressing`
-            : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Bold lines every 5 squares  \u00b7  Arrows show alternating pressing`;
+            ? hasRulerGuides
+              ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Terracotta lines mark ${blockDimsLabel} Sub-Blocks (${rulerSpec.rulerLabel} ruler \u00b7 ${rulerUnfinStr} unfin)  \u00b7  Arrows show pressing`
+              : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Terracotta lines mark ${blockDimsLabel} Sub-Blocks  \u00b7  Arrows show pressing`
+            : hasRulerGuides
+              ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Bold lines mark ${rulerSpec.rulerLabel} quilting ruler (${blockDimsLabel} units \u00b7 ${rulerFinStr} fin)  \u00b7  Arrows show pressing`
+              : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Arrows show alternating pressing`;
           const guideLines = doc.splitTextToSize(guideDesc, mapHeaderMaxW);
           doc.text(guideLines, margin, 1.24);
 
@@ -6262,8 +7352,7 @@
             }
           }
 
-          // Guide lines (8x8 terracotta block boundaries in Block Mode, or 5x5 dark guides in Row Mode)
-          const stepGuide = isBlockMode ? BLOCK_SIZE : 5;
+          // Quilting Ruler guide lines (sized to user's selected quilting ruler in both Row & Sub-Block modes)
           if (isBlockMode) {
             doc.setDrawColor(184, 77, 44);
           } else {
@@ -6272,16 +7361,20 @@
           doc.setLineWidth(0.02);
           doc.rect(gridX, gridY, gridW, gridH, "S");
           doc.setLineWidth(0.016);
-          for (let c = 1; c < subCols; c++) {
-            if ((cStart + c) % stepGuide === 0) {
-              const x = gridX + c * pdfCellW;
-              doc.line(x, gridY, x, gridY + gridH);
+          if ((hasRulerGuides && blockCols >= 2) || isBlockMode) {
+            for (let c = 1; c < subCols; c++) {
+              if ((cStart + c) % blockCols === 0) {
+                const x = gridX + c * pdfCellW;
+                doc.line(x, gridY, x, gridY + gridH);
+              }
             }
           }
-          for (let r = 1; r < subRows; r++) {
-            if ((rStart + r) % stepGuide === 0) {
-              const y = gridY + r * pdfCellH;
-              doc.line(gridX, y, gridX + gridW, y);
+          if ((hasRulerGuides && blockRows >= 2) || isBlockMode) {
+            for (let r = 1; r < subRows; r++) {
+              if ((rStart + r) % blockRows === 0) {
+                const y = gridY + r * pdfCellH;
+                doc.line(gridX, y, gridX + gridW, y);
+              }
             }
           }
 
@@ -6313,8 +7406,10 @@
         doc.setTextColor(34, 31, 26);
         const heading = isBlockMode
           ? isContinuation
-            ? "8\u00d78 Sub-Block Checklist (cont.)"
-            : "8\u00d78 Sub-Block Assembly & Visual Checklist"
+            ? `${blockDimsLabel} Sub-Block Checklist (cont.)`
+            : hasRulerGuides
+              ? `${blockDimsLabel} Ruler Sub-Block Assembly (${rulerSpec.rulerLabel} Ruler)`
+              : `${blockDimsLabel} Sub-Block Assembly & Visual Checklist`
           : isContinuation
             ? "Row-by-Row Visual Checklist (cont.)"
             : "Row-by-Row Assembly & Visual Checklist";
@@ -6332,14 +7427,18 @@
           const steps = isBlockMode
             ? [
                 `1. Clip Printable Fabric Tags (Section 05) onto each stack of ${formatPdfMeasure(cutSize, unit)} squares.`,
-                "2. Piece manageable 8\u00d78 Sub-Blocks first (or smaller edge blocks on the right/bottom borders).",
+                hasRulerGuides
+                  ? `2. Piece manageable ${blockDimsLabel} Sub-Blocks (${rulerUnfinStr} unfinished / ${rulerFinStr} finished) and check each block with your ${rulerSpec.rulerLabel} quilting ruler.`
+                  : `2. Piece manageable ${blockDimsLabel} Sub-Blocks first (or smaller edge blocks on the right/bottom borders).`,
                 `3. Inside each block, sew mini-rows left-to-right with a ${formatPdfMeasure(seam, unit)} seam; press odd rows LEFT, even rows RIGHT.`,
                 "4. Pin a Block Tag to the top-left corner of each finished block, then join blocks into rows and assemble the quilt top!",
               ]
             : [
                 `1. Clip Printable Fabric Tags (Section 05) onto each stack of ${formatPdfMeasure(cutSize, unit)} squares.`,
                 "2. Lay out one row left-to-right using the colored chips below; pin its Row Tag to the first square so rows stay oriented.",
-                `3. Chain-piece pairs across the row with a ${formatPdfMeasure(seam, unit)} seam. Long runs (like 4\u00d7A) can be strip-pieced.`,
+                hasRulerGuides
+                  ? `3. Chain-piece pairs across the row with a ${formatPdfMeasure(seam, unit)} seam, checking progress every ${blockCols} units (${rulerFinStr} fin) with your ${rulerSpec.rulerLabel} quilting ruler.`
+                  : `3. Chain-piece pairs across the row with a ${formatPdfMeasure(seam, unit)} seam. Long runs (like 4\u00d7A) can be strip-pieced.`,
                 "4. Press odd rows LEFT and even rows RIGHT so intersecting seams lock flat when joining rows top-to-bottom.",
               ];
 
@@ -6528,14 +7627,14 @@
           renderChipRow(`Row ${r + 1}`, r % 2 === 1, runs);
         }
       } else {
-        const bCols = Math.ceil(cols / BLOCK_SIZE);
-        const bRows = Math.ceil(rows / BLOCK_SIZE);
+        const bCols = Math.ceil(cols / blockCols);
+        const bRows = Math.ceil(rows / blockRows);
         for (let br = 0; br < bRows; br++) {
           for (let bc = 0; bc < bCols; bc++) {
-            const r0 = br * BLOCK_SIZE;
-            const r1 = Math.min(rows, r0 + BLOCK_SIZE);
-            const c0 = bc * BLOCK_SIZE;
-            const c1 = Math.min(cols, c0 + BLOCK_SIZE);
+            const r0 = br * blockRows;
+            const r1 = Math.min(rows, r0 + blockRows);
+            const c0 = bc * blockCols;
+            const c1 = Math.min(cols, c0 + blockCols);
 
             if (ay + 0.55 > pageH - 0.65) {
               doc.addPage();
@@ -6666,8 +7765,8 @@
           });
         }
       } else {
-        const bCols = Math.ceil(cols / BLOCK_SIZE);
-        const bRows = Math.ceil(rows / BLOCK_SIZE);
+        const bCols = Math.ceil(cols / blockCols);
+        const bRows = Math.ceil(rows / blockRows);
         for (let br = 0; br < bRows; br++) {
           for (let bc = 0; bc < bCols; bc++) {
             pinItems.push({
@@ -6742,7 +7841,7 @@
         ["01", "Materials, WOF Cutting & Scale Check", sectionPages.cutting],
         ["02", "Fabric Shopping List & Budget", sectionPages.shopping],
         ["03", "Annotated Quilt Layout Map", sectionPages.map],
-        ["04", isBlockMode ? "8\u00d78 Block Assembly & Visual Chips" : "Row Assembly & Visual Chips", sectionPages.assembly],
+        ["04", isBlockMode ? `${blockDimsLabel} Ruler Block Assembly & Visual Chips` : "Row Assembly & Visual Chips", sectionPages.assembly],
         ["05", "Cut-Apart Fabric & Pin Tags", sectionPages.tags],
       ];
 
@@ -7321,6 +8420,11 @@
       setSeamLinesVisible(!state.showSeamLines);
       renderQuilt();
       recordHistory(state.showSeamLines ? "Showed seam lines" : "Hid seam lines");
+    } else if (key === "r") {
+      e.preventDefault();
+      setRulerOverlayVisible(!state.showRulerOverlay);
+      renderQuilt();
+      recordHistory(state.showRulerOverlay ? "Showed quilting ruler grid" : "Hid quilting ruler grid");
     } else if (/^[1-9]$/.test(e.key) && state.paintMode) {
       const idx = Number(e.key) - 1;
       if (idx < state.palette.length) {
@@ -8366,6 +9470,106 @@
         { key: "zoom", label: "Bloom zoom", type: "range", min: 0.7, max: 1.8, step: 0.1, def: 1.0, fmt: (v) => `${v.toFixed(1)}×` },
       ],
     },
+    mondrian: {
+      label: "Mondrian / De Stijl Subdivision",
+      params: [
+        {
+          key: "style",
+          label: "De Stijl style",
+          type: "select",
+          def: "classic",
+          options: [
+            { value: "classic", label: "Classic Black Sashing" },
+            { value: "boogie", label: "Broadway Boogie-Woogie" },
+            { value: "colorblock", label: "Sashless Color-Field" },
+          ],
+        },
+        { key: "depth", label: "Subdivisions", type: "range", min: 2, max: 6, step: 1, def: 4, fmt: (v) => `${v}` },
+        { key: "sash", label: "Sashing width", type: "range", min: 0, max: 2, step: 1, def: 1, fmt: (v) => (v === 0 ? "None" : `${v} sq`) },
+        { key: "density", label: "Color weight", type: "range", min: 0.2, max: 0.9, step: 0.1, def: 0.5, fmt: (v) => `${Math.round(v * 100)}%` },
+        { key: "seed", label: "Composition", type: "range", min: 1, max: 24, step: 1, def: 5, fmt: (v) => `#${v}` },
+      ],
+    },
+    "gees-bend": {
+      label: "Gee's Bend / Improv Piecing",
+      params: [
+        {
+          key: "style",
+          label: "Improv tradition",
+          type: "select",
+          def: "housetop",
+          options: [
+            { value: "housetop", label: "Wonky Housetop Medallion" },
+            { value: "patchwork", label: "Improv Strip Patchwork" },
+            { value: "corduroy", label: "Freeform Strip Columns" },
+            { value: "slabs", label: "Floating Color Slabs" },
+          ],
+        },
+        { key: "blocks", label: "Block grid", type: "range", min: 1, max: 5, step: 1, def: 2, fmt: (v) => `${v}×${v}` },
+        { key: "wonk", label: "Hand-cut wonkiness", type: "range", min: 0.0, max: 1.2, step: 0.1, def: 0.6, fmt: (v) => `${Math.round(v * 100)}%` },
+        { key: "strips", label: "Strip density", type: "range", min: 2, max: 8, step: 1, def: 4, fmt: (v) => `${v}` },
+        { key: "seed", label: "Improv seed", type: "range", min: 1, max: 24, step: 1, def: 9, fmt: (v) => `#${v}` },
+      ],
+    },
+    "op-art": {
+      label: "Op Art Illusions",
+      params: [
+        {
+          key: "style",
+          label: "Optical illusion",
+          type: "select",
+          def: "vega",
+          options: [
+            { value: "vega", label: "Vasarely 3D Bulging Sphere" },
+            { value: "riley", label: "Bridget Riley Folded Squares" },
+            { value: "blaze", label: "Spinning Blaze Vortex" },
+            { value: "ribbons", label: "Undulating Wave Ribbons" },
+          ],
+        },
+        { key: "freq", label: "Grid / stripe count", type: "range", min: 3, max: 14, step: 1, def: 7, fmt: (v) => `${v}×` },
+        { key: "warp", label: "Illusion strength", type: "range", min: 0.2, max: 1.6, step: 0.1, def: 1.0, fmt: (v) => `${v.toFixed(1)}×` },
+        {
+          key: "tone",
+          label: "Color mode",
+          type: "select",
+          def: "full",
+          options: [
+            { value: "full", label: "Full Palette 3D Shading" },
+            { value: "duotone", label: "Crisp Two-Tone Contrast" },
+          ],
+        },
+      ],
+    },
+    "hst-blocks": {
+      label: "Native HST Classic Blocks",
+      params: [
+        {
+          key: "block",
+          label: "Traditional HST block",
+          type: "select",
+          def: "storm-at-sea",
+          options: [
+            { value: "storm-at-sea", label: "Storm at Sea" },
+            { value: "pinwheel", label: "Pinwheel Galaxy" },
+            { value: "flying-geese", label: "Flying Geese Swarms" },
+            { value: "compass", label: "Mariner's Compass" },
+          ],
+        },
+        { key: "repeat", label: "Block scale", type: "range", min: 1, max: 6, step: 1, def: 3, fmt: (v) => `${v}×${v}` },
+        {
+          key: "flow",
+          label: "Colorway flow",
+          type: "select",
+          def: "radial",
+          options: [
+            { value: "radial", label: "Radiant Medallion Flow" },
+            { value: "checker", label: "Alternating Two-Block" },
+            { value: "scrappy", label: "Scrappy Stash Mix" },
+          ],
+        },
+        { key: "seed", label: "Colorway seed", type: "range", min: 1, max: 20, step: 1, def: 3, fmt: (v) => `#${v}` },
+      ],
+    },
     mandelbrot: {
       label: "Mandelbrot Set",
       params: [
@@ -8436,6 +9640,35 @@
         { key: "turbulence", label: "Turbulence", type: "range", min: 0.2, max: 1.5, step: 0.1, def: 0.85, fmt: (v) => `${v.toFixed(1)}×` },
         { key: "wind", label: "Wind drift", type: "range", min: -1.0, max: 1.0, step: 0.1, def: 0.0, fmt: (v) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)) },
         { key: "seed", label: "Ember seed", type: "range", min: 1, max: 24, step: 1, def: 7, fmt: (v) => `#${v}` },
+      ],
+    },
+    "tide-moon": {
+      label: "Tide & Moon Rhythm",
+      params: [
+        {
+          key: "location",
+          label: "Tide location",
+          type: "tide-location",
+          def: "Samish Island, WA",
+          placeholder: "Coastal city, island, or lat, lon",
+        },
+        {
+          key: "style",
+          label: "Coastal layout",
+          type: "select",
+          def: "horizon",
+          options: [
+            { value: "horizon", label: "Samish Horizon & Moon Arc" },
+            { value: "calendar", label: "29-Day Mixed Tide Chart" },
+            { value: "strata", label: "Ebb & Flood Harmonic Strata" },
+            { value: "radial", label: "Lunar Compass & Tidal Ring" },
+          ],
+        },
+        { key: "days", label: "Lunar span", type: "range", min: 7, max: 30, step: 1, def: 29, fmt: (v) => `${v}d` },
+        { key: "inequality", label: "Tide exaggeration", type: "range", min: 0.4, max: 1.6, step: 0.1, def: 1.0, fmt: (v) => `${v.toFixed(1)}×` },
+        { key: "strata", label: "Tidal bands", type: "range", min: 3, max: 10, step: 1, def: 6, fmt: (v) => `${v}` },
+        { key: "moonSize", label: "Moon scale", type: "range", min: 0.0, max: 1.5, step: 0.25, def: 1.0, fmt: (v) => (v === 0 ? "Off" : `${v.toFixed(2)}×`) },
+        { key: "phaseShift", label: "Start lunar day", type: "range", min: 0, max: 29, step: 1, def: 0, fmt: (v) => `Day ${v}` },
       ],
     },
     perlin: {
@@ -8773,6 +10006,10 @@
       items: ["william-morris", "art-deco", "art-nouveau", "seigaiha", "moroccan-zellige", "bauhaus-grid"],
     },
     {
+      label: "Art Movements & Op Art",
+      items: ["mondrian", "gees-bend", "op-art", "hst-blocks"],
+    },
+    {
       label: "Botanical Close-Ups",
       items: ["orchid-macro", "dahlia-macro", "peony-macro", "sunflower-macro"],
     },
@@ -8782,7 +10019,7 @@
     },
     {
       label: "Physics & Organic",
-      items: ["perlin", "fire", "chladni", "turing", "interference", "voronoi"],
+      items: ["tide-moon", "perlin", "fire", "chladni", "turing", "interference", "voronoi"],
     },
     {
       label: "Quilt Math & Waves",
@@ -8814,6 +10051,10 @@
     seigaiha: "Traditional Japanese overlapping ocean-wave scales symbolizing calm and good fortune.",
     "moroccan-zellige": "Interlocking Islamic geometric star-and-cross mosaic tilework.",
     "bauhaus-grid": "Modernist geometric composition of quarter-circles, diagonals, and color blocks.",
+    mondrian: "Recursive asymmetric De Stijl rectangle subdivisions with crisp dark sashing and balanced color weights.",
+    "gees-bend": "Hand-improvised wonky housetops, off-kilter strip blocks, and freeform color fields inspired by Gee's Bend quiltmakers.",
+    "op-art": "1960s optical illusions — Vasarely 3D bulging spheres, Bridget Riley folded squares, blaze vortices, and wave ribbons.",
+    "hst-blocks": "True triangle-first classic blocks — Storm at Sea, Pinwheel Galaxy, Flying Geese Swarms, and Mariner's Compass.",
     "orchid-macro": "Painterly close-up of layered orchid petals radiating from a luminous speckled throat.",
     "dahlia-macro": "Dense spiral tiers of pointed dahlia petals blooming outward from the center.",
     "peony-macro": "Lush ruffled peony petals arranged in soft, overlapping organic whorls.",
@@ -8824,6 +10065,7 @@
     newton: "Root-finding basins of attraction creating stained-glass lobes and braided boundaries.",
     "sierpinski-carpet": "Recursive nested square fractal where each block subdivides into eight smaller frames.",
     "sierpinski-triangle": "Self-similar triangular gasket built from recursively subdivided equilateral triangles.",
+    "tide-moon": "A Samish Island special — layered high/low tide curves and lunar phases for Samish Island or any coastal location on Earth.",
     perlin: "Smooth 2D Perlin noise producing domain-warped fluid currents, soft clouds, marbled silk, or mountain ridges.",
     fire: "Rising turbulent flames and glowing ember plumes shaped by vertical convection.",
     chladni: "Acoustic resonance patterns formed by vibrating sand on a metal plate at harmonic frequencies.",
@@ -8948,7 +10190,7 @@
           state.mathParams = getDefaultMathParams(id);
           state.mathTransform = { offsetX: 0, offsetY: 0, scale: 1.0, rotate: 0 };
           applyMathPattern(id, { record: true });
-          if (id === "monogram" && mathPropsPopover && mathPropsPopover.hidden) {
+          if ((id === "monogram" || id === "tide-moon") && mathPropsPopover && mathPropsPopover.hidden) {
             openMathPropsPopover();
           } else if (mathPropsPopover && !mathPropsPopover.hidden) {
             renderMathPropsControls();
@@ -9163,7 +10405,109 @@
 
       const curVal = getMathParam(state.activeMathPattern, p.key);
 
-      if (p.type === "text") {
+      if (p.type === "tide-location") {
+        const curLocStr = String(curVal || "Samish Island, WA");
+        const activeProf = getSyncTideProfile(curLocStr);
+
+        const badgeSpan = document.createElement("span");
+        badgeSpan.className = "control-value";
+        badgeSpan.textContent = activeProf.regimeShort || "Mixed Tide";
+        head.appendChild(badgeSpan);
+
+        const row = document.createElement("div");
+        row.className = "map-search-row";
+
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "map-location-input";
+        inp.value = curLocStr;
+        inp.placeholder = p.placeholder || "Coastal city, island, or lat, lon";
+        inp.autocomplete = "off";
+
+        const locBtn = document.createElement("button");
+        locBtn.type = "button";
+        locBtn.className = "map-locate-btn";
+        locBtn.title = "Use tides near my current location";
+        locBtn.setAttribute("aria-label", "Use tides near my current location");
+        locBtn.innerHTML =
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>';
+
+        const setBtn = document.createElement("button");
+        setBtn.type = "button";
+        setBtn.className = "btn btn-subtle btn-small tide-set-btn";
+        setBtn.textContent = "Set";
+
+        const note = document.createElement("p");
+        note.className = "tide-loc-note";
+        note.textContent = activeProf.summary || "Samish Bay, WA · Mixed Semidiurnal";
+
+        const chips = document.createElement("div");
+        chips.className = "map-quick-chips";
+        [
+          { label: "Samish Island", q: "Samish Island, WA" },
+          { label: "Seattle", q: "Seattle, WA" },
+          { label: "Bay of Fundy", q: "Bay of Fundy, NS" },
+          { label: "Honolulu", q: "Honolulu, HI" },
+          { label: "Mont-Saint-Michel", q: "Mont-Saint-Michel, France" },
+        ].forEach((preset) => {
+          const cBtn = document.createElement("button");
+          cBtn.type = "button";
+          cBtn.className = "map-chip";
+          cBtn.textContent = preset.label;
+          cBtn.addEventListener("click", () => {
+            inp.value = preset.q;
+            applyTideQuery(preset.q);
+          });
+          chips.appendChild(cBtn);
+        });
+
+        const applyTideQuery = async (rawQuery, useGeo = false) => {
+          setBtn.disabled = true;
+          locBtn.disabled = true;
+          note.classList.remove("is-error");
+          note.textContent = useGeo ? "Finding nearest coast…" : "Loading tide station…";
+          try {
+            let queryToUse = String(rawQuery || "").trim() || "Samish Island, WA";
+            if (useGeo) {
+              const geo = await getCurrentLocation({ forceRefresh: false });
+              pendingGeoLocation = geo;
+              queryToUse = geo.label || `${geo.lat.toFixed(3)}, ${geo.lon.toFixed(3)}`;
+              inp.value = queryToUse;
+            }
+            const prof = await resolveTideLocationAsync(queryToUse);
+            state.mathParams.location = prof.label || queryToUse;
+            inp.value = state.mathParams.location;
+            badgeSpan.textContent = prof.regimeShort || "Mixed Tide";
+            note.textContent = prof.summary || prof.label;
+            if (state.activeMathPattern === "tide-moon") {
+              applyMathPattern("tide-moon", { record: true, coalesceKey: "math-tide-loc" });
+            }
+          } catch (err) {
+            note.classList.add("is-error");
+            note.textContent = err?.message || "Could not look up that tide location.";
+          } finally {
+            setBtn.disabled = false;
+            locBtn.disabled = false;
+          }
+        };
+
+        setBtn.addEventListener("click", () => applyTideQuery(inp.value, false));
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            applyTideQuery(inp.value, false);
+          }
+        });
+        locBtn.addEventListener("click", () => applyTideQuery("", true));
+
+        row.appendChild(inp);
+        row.appendChild(locBtn);
+        row.appendChild(setBtn);
+        wrap.appendChild(head);
+        wrap.appendChild(row);
+        wrap.appendChild(chips);
+        wrap.appendChild(note);
+      } else if (p.type === "text") {
         const inp = document.createElement("input");
         inp.type = "text";
         inp.className = "map-location-input";
@@ -9333,6 +10677,300 @@
     if (e.target === mathPropsBtn || (e.target.closest && e.target.closest("#math-props-btn"))) return;
     closeMathPropsPopover();
   });
+
+  // --- Global & NOAA Coastal Tide Location Engine (defaults to Samish Island, WA) ---
+  const NOAA_TIDE_STATIONS = [
+    { id: "9449424", name: "Samish Bay / Cherry Point, WA", lat: 48.8633, lon: -122.7583, ineq: 0.72, rangeFt: 11.4 },
+    { id: "9449880", name: "Friday Harbor, San Juan Is., WA", lat: 48.5453, lon: -123.0128, ineq: 0.78, rangeFt: 10.6 },
+    { id: "9447130", name: "Seattle (Elliott Bay), WA", lat: 47.6019, lon: -122.3392, ineq: 0.74, rangeFt: 11.3 },
+    { id: "9444900", name: "Port Townsend, WA", lat: 48.1128, lon: -122.7594, ineq: 0.85, rangeFt: 9.8 },
+    { id: "9439040", name: "Astoria (Columbia River), OR", lat: 46.2072, lon: -123.7683, ineq: 0.52, rangeFt: 8.5 },
+    { id: "9418767", name: "Humboldt Bay, CA", lat: 40.7667, lon: -124.2167, ineq: 0.56, rangeFt: 6.9 },
+    { id: "9414290", name: "San Francisco (Golden Gate), CA", lat: 37.8063, lon: -122.4659, ineq: 0.62, rangeFt: 5.8 },
+    { id: "9413450", name: "Monterey Harbor, CA", lat: 36.605, lon: -121.8883, ineq: 0.64, rangeFt: 5.3 },
+    { id: "9410660", name: "Los Angeles, CA", lat: 33.72, lon: -118.2717, ineq: 0.66, rangeFt: 5.5 },
+    { id: "9410170", name: "San Diego Bay, CA", lat: 32.7142, lon: -117.1736, ineq: 0.64, rangeFt: 5.7 },
+    { id: "9455920", name: "Anchorage (Cook Inlet), AK", lat: 61.2375, lon: -149.8906, ineq: 0.34, rangeFt: 29.2 },
+    { id: "9452210", name: "Juneau, AK", lat: 58.2986, lon: -134.4119, ineq: 0.42, rangeFt: 16.3 },
+    { id: "1612340", name: "Honolulu, Oahu, HI", lat: 21.3067, lon: -157.867, ineq: 0.78, rangeFt: 1.9 },
+    { id: "8771450", name: "Galveston Pier 21, TX", lat: 29.31, lon: -94.7933, ineq: 1.15, rangeFt: 1.8 },
+    { id: "8729840", name: "Pensacola, FL", lat: 30.4044, lon: -87.2111, ineq: 1.18, rangeFt: 1.6 },
+    { id: "8724580", name: "Key West, FL", lat: 24.5508, lon: -81.8081, ineq: 0.58, rangeFt: 1.8 },
+    { id: "8720218", name: "Mayport (Jacksonville), FL", lat: 30.3983, lon: -81.4281, ineq: 0.18, rangeFt: 4.9 },
+    { id: "8665530", name: "Charleston, SC", lat: 32.7808, lon: -79.9236, ineq: 0.16, rangeFt: 5.8 },
+    { id: "8638610", name: "Sewells Point (Norfolk), VA", lat: 36.9467, lon: -76.33, ineq: 0.18, rangeFt: 2.8 },
+    { id: "8534720", name: "Atlantic City, NJ", lat: 39.3567, lon: -74.4181, ineq: 0.2, rangeFt: 4.6 },
+    { id: "8518750", name: "The Battery, New York, NY", lat: 40.7006, lon: -74.0142, ineq: 0.18, rangeFt: 5.1 },
+    { id: "8452660", name: "Newport, RI", lat: 41.5042, lon: -71.3261, ineq: 0.16, rangeFt: 3.9 },
+    { id: "8443970", name: "Boston Harbor, MA", lat: 42.3539, lon: -71.0503, ineq: 0.15, rangeFt: 10.3 },
+    { id: "8418150", name: "Portland, ME", lat: 43.6581, lon: -70.2442, ineq: 0.15, rangeFt: 9.9 },
+    { id: "8413320", name: "Bar Harbor, ME", lat: 44.3917, lon: -68.205, ineq: 0.14, rangeFt: 11.5 },
+    { id: "8410140", name: "Eastport (Passamaquoddy / Fundy), ME", lat: 44.9047, lon: -66.9828, ineq: 0.12, rangeFt: 19.4 },
+  ];
+
+  const KNOWN_TIDE_PRESETS = {
+    "samish island, wa": {
+      label: "Samish Island, WA",
+      lat: 48.5795,
+      lon: -122.5364,
+      noaaId: "9449424",
+      ineq: 0.72,
+      rangeScale: 0.95,
+      phaseLag: 0.18,
+      regimeShort: "Mixed Tide",
+      summary: "Samish Bay / Salish Sea · NOAA 9449424 · Mixed Semidiurnal",
+    },
+    "samish island": {
+      label: "Samish Island, WA",
+      lat: 48.5795,
+      lon: -122.5364,
+      noaaId: "9449424",
+      ineq: 0.72,
+      rangeScale: 0.95,
+      phaseLag: 0.18,
+      regimeShort: "Mixed Tide",
+      summary: "Samish Bay / Salish Sea · NOAA 9449424 · Mixed Semidiurnal",
+    },
+    "bay of fundy, ns": {
+      label: "Bay of Fundy, NS",
+      lat: 45.32,
+      lon: -64.52,
+      noaaId: "8410140",
+      ineq: 0.1,
+      rangeScale: 1.38,
+      phaseLag: 1.42,
+      regimeShort: "Giant Semidiurnal",
+      summary: "Bay of Fundy, Nova Scotia · World's highest semidiurnal tides",
+    },
+    "mont-saint-michel, france": {
+      label: "Mont-Saint-Michel, France",
+      lat: 48.636,
+      lon: -1.5115,
+      noaaId: null,
+      ineq: 0.12,
+      rangeScale: 1.32,
+      phaseLag: 2.35,
+      regimeShort: "Macro Semidiurnal",
+      summary: "Mont-Saint-Michel, Normandy · Dramatic Atlantic spring/neap swells",
+    },
+    "venice, italy": {
+      label: "Venice, Italy",
+      lat: 45.4371,
+      lon: 12.3326,
+      noaaId: null,
+      ineq: 0.58,
+      rangeScale: 0.48,
+      phaseLag: 3.1,
+      regimeShort: "Lagoon Mixed",
+      summary: "Venetian Lagoon, Adriatic Sea · Gentle mixed Acqua Alta tide",
+    },
+  };
+
+  const tideProfileCache = new Map();
+  const inFlightNoaaFetches = new Set();
+
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const toRad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * toRad;
+    const dLon = (lon2 - lon1) * toRad;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function findNearestNoaaStation(lat, lon) {
+    let best = null;
+    let bestKm = Infinity;
+    for (let i = 0; i < NOAA_TIDE_STATIONS.length; i++) {
+      const st = NOAA_TIDE_STATIONS[i];
+      const km = haversineKm(lat, lon, st.lat, st.lon);
+      if (km < bestKm) {
+        bestKm = km;
+        best = st;
+      }
+    }
+    return bestKm <= 280 ? { station: best, km: bestKm } : null;
+  }
+
+  function buildHarmonicProfileFromCoords(lat, lon, label) {
+    const near = findNearestNoaaStation(lat, lon);
+    if (near) {
+      const st = near.station;
+      const rangeScale = Math.max(0.38, Math.min(1.38, Math.pow(st.rangeFt / 11.0, 0.42)));
+      const regimeShort = st.ineq < 0.25 ? "Semidiurnal" : st.ineq > 0.98 ? "Diurnal Tide" : "Mixed Tide";
+      return {
+        label,
+        lat,
+        lon,
+        noaaId: st.id,
+        ineq: st.ineq,
+        rangeScale,
+        phaseLag: (((lon + 180) / 360) * Math.PI * 4) % (Math.PI * 2),
+        regimeShort,
+        summary: `NOAA ${st.id} (${st.name}) · ~${st.rangeFt.toFixed(1)} ft range`,
+        dailyEnvelopes: null,
+      };
+    }
+
+    // Global ocean-basin tidal regime approximation from latitude & longitude
+    const isAtlanticOrEurope = lon >= -82 && lon <= 18 && lat >= -40 && lat <= 72 && !(lat >= 18 && lat <= 31 && lon <= -80);
+    const isGulfOrMed =
+      (lat >= 18 && lat <= 31 && lon >= -98 && lon <= -81) ||
+      (lat >= 30 && lat <= 46 && lon >= -5 && lon <= 36);
+    let ineq = 0.66;
+    let rangeScale = 0.85;
+    let regimeShort = "Mixed Tide";
+    let regimeDesc = "Mixed Semidiurnal";
+
+    if (isGulfOrMed) {
+      ineq = 0.96;
+      rangeScale = 0.46;
+      regimeShort = "Micro / Diurnal";
+      regimeDesc = "Gentle Diurnal / Lagoon Tide";
+    } else if (isAtlanticOrEurope) {
+      ineq = 0.16;
+      rangeScale = Math.abs(lat) > 42 ? 1.14 : 0.88;
+      regimeShort = "Semidiurnal";
+      regimeDesc = "Atlantic Equal Semidiurnal";
+    } else if (Math.abs(lat) < 23) {
+      ineq = 0.78;
+      rangeScale = 0.56;
+      regimeShort = "Tropical Mixed";
+      regimeDesc = "Tropical Mixed Tide";
+    }
+
+    const latStr = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? "N" : "S"}`;
+    return {
+      label,
+      lat,
+      lon,
+      noaaId: null,
+      ineq,
+      rangeScale,
+      phaseLag: (((lon + 180) / 360) * Math.PI * 4 + Math.abs(lat) * 0.04) % (Math.PI * 2),
+      regimeShort,
+      summary: `${label} (${latStr}) · ${regimeDesc}`,
+      dailyEnvelopes: null,
+    };
+  }
+
+  async function enrichProfileWithNoaaData(prof) {
+    if (!prof || !prof.noaaId || prof.dailyEnvelopes || inFlightNoaaFetches.has(prof.noaaId)) return prof;
+    inFlightNoaaFetches.add(prof.noaaId);
+    try {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const beginDate = `${yyyy}${mm}${dd}`;
+      const url = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=${beginDate}&range=720&station=${encodeURIComponent(
+        prof.noaaId
+      )}&product=predictions&datum=MLLW&time_zone=lst_ldt&interval=hilo&units=english&application=quiltcaster&format=json`;
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+      const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return prof;
+      const data = await res.json();
+      const preds = data?.predictions;
+      if (!Array.isArray(preds) || preds.length < 20) return prof;
+
+      let minV = Infinity;
+      let maxV = -Infinity;
+      const byDay = Array.from({ length: 31 }, () => ({ highs: [], lows: [] }));
+      const startMs = new Date(`${yyyy}-${mm}-${dd}T00:00:00`).getTime();
+
+      preds.forEach((row) => {
+        const v = parseFloat(row.v);
+        if (!Number.isFinite(v)) return;
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+        const tStr = String(row.t || "").replace(" ", "T");
+        const ms = new Date(tStr).getTime();
+        const dIdx = Number.isFinite(ms) ? Math.floor((ms - startMs) / 86400000) : -1;
+        if (dIdx >= 0 && dIdx < byDay.length) {
+          if (row.type === "H") byDay[dIdx].highs.push(v);
+          else if (row.type === "L") byDay[dIdx].lows.push(v);
+        }
+      });
+
+      const spanV = Math.max(0.5, maxV - minV);
+      const normH = (v) => (v - minV) / spanV; // 0 = deepest minus low, 1 = highest king high
+      const envelopes = [];
+      let prev = { hhw: 0.85, lhw: 0.7, hlw: 0.35, llw: 0.15 };
+      for (let d = 0; d < 30; d++) {
+        const hs = byDay[d].highs.slice().sort((a, b) => b - a);
+        const ls = byDay[d].lows.slice().sort((a, b) => a - b);
+        const hhw = hs.length > 0 ? normH(hs[0]) : prev.hhw;
+        const lhw = hs.length > 1 ? normH(hs[hs.length - 1]) : hs.length === 1 ? hhw * 0.92 : prev.lhw;
+        const llw = ls.length > 0 ? normH(ls[0]) : prev.llw;
+        const hlw = ls.length > 1 ? normH(ls[ls.length - 1]) : ls.length === 1 ? Math.min(0.85, llw + 0.08) : prev.hlw;
+        prev = { hhw, lhw, hlw, llw };
+        envelopes.push(prev);
+      }
+
+      prof.dailyEnvelopes = envelopes;
+      prof.rangeScale = Math.max(0.38, Math.min(1.38, Math.pow(spanV / 11.0, 0.42)));
+      const stInfo = NOAA_TIDE_STATIONS.find((s) => s.id === prof.noaaId);
+      prof.summary = `Live NOAA ${prof.noaaId}${stInfo ? ` (${stInfo.name})` : ""} · ${spanV.toFixed(1)} ft 30-day range`;
+    } catch {
+      // Offline or CORS blocked — harmonic profile remains active seamlessly
+    } finally {
+      inFlightNoaaFetches.delete(prof.noaaId);
+    }
+    return prof;
+  }
+
+  function getSyncTideProfile(rawQuery) {
+    const clean = String(rawQuery || "Samish Island, WA").trim() || "Samish Island, WA";
+    const key = clean.toLowerCase();
+    if (tideProfileCache.has(key)) {
+      return tideProfileCache.get(key);
+    }
+    if (KNOWN_TIDE_PRESETS[key]) {
+      const prof = { ...KNOWN_TIDE_PRESETS[key], dailyEnvelopes: null };
+      tideProfileCache.set(key, prof);
+      // Kick off non-blocking background NOAA enrichment so default Samish Island gets live 30-day NOAA data!
+      if (prof.noaaId) {
+        enrichProfileWithNoaaData(prof).then(() => {
+          if (state.activeMathPattern === "tide-moon" && !state.userEditedPattern) {
+            applyMathPattern("tide-moon", { record: false });
+          }
+        });
+      }
+      return prof;
+    }
+    const coordMatch = clean.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    if (coordMatch) {
+      const prof = buildHarmonicProfileFromCoords(Number(coordMatch[1]), Number(coordMatch[2]), clean);
+      tideProfileCache.set(key, prof);
+      return prof;
+    }
+    // Fallback to Samish Island until async geocode resolves
+    return getSyncTideProfile("Samish Island, WA");
+  }
+
+  async function resolveTideLocationAsync(rawQuery) {
+    const clean = String(rawQuery || "Samish Island, WA").trim() || "Samish Island, WA";
+    const key = clean.toLowerCase();
+    if (KNOWN_TIDE_PRESETS[key]) {
+      const prof = getSyncTideProfile(clean);
+      if (prof.noaaId && !prof.dailyEnvelopes) {
+        await enrichProfileWithNoaaData(prof);
+      }
+      return prof;
+    }
+    const loc = await geocodeLocation(clean);
+    const label = loc.label || clean;
+    const prof = buildHarmonicProfileFromCoords(loc.lat, loc.lon, label);
+    tideProfileCache.set(key, prof);
+    tideProfileCache.set(label.toLowerCase(), prof);
+    if (prof.noaaId) {
+      await enrichProfileWithNoaaData(prof);
+    }
+    return prof;
+  }
 
   function applyMathPattern(patternId, { record = true, coalesceKey = null } = {}) {
     const spec = MATH_PATTERN_SPECS[patternId];
@@ -9929,6 +11567,96 @@
       monogramPixels = mctx.getImageData(0, 0, monogramSize, monogramSize).data;
     }
 
+    // Precompute 2x overscanned Mondrian / De Stijl recursive binary space partition (BSP) grid
+    let mondrianGrid = null;
+    let mondW = 0;
+    let mondH = 0;
+    if (patternId === "mondrian") {
+      mondW = Math.max(24, cols * 2);
+      mondH = Math.max(24, rows * 2);
+      mondrianGrid = new Int16Array(mondW * mondH);
+      const mStyle = String(getMathParam(patternId, "style") || "classic");
+      const maxDepth = Math.max(2, Math.min(6, Math.round(Number(getMathParam(patternId, "depth")) || 4)));
+      const rawSash = Math.max(0, Math.min(2, Math.round(Number(getMathParam(patternId, "sash")) ?? 1)));
+      const sashW = mStyle === "colorblock" ? 0 : rawSash;
+      const colDensity = clampNumber(Number(getMathParam(patternId, "density")), 0.2, 0.9, 0.5);
+      const mSeed = Math.round(Number(getMathParam(patternId, "seed")) || 5);
+
+      const groundIdx = lumOrder[K - 1];
+      const darkSashIdx = lumOrder[0];
+      const boogieSashIdx = K >= 3 ? lumOrder[Math.min(K - 2, Math.max(1, Math.floor(K * 0.68)))] : lumOrder[0];
+      const accentPool = K >= 3 ? lumOrder.slice(1, K - 1) : [lumOrder[0]];
+
+      let leafCounter = 0;
+      const splitRect = (x0, y0, x1, y1, depthLeft, nodeId) => {
+        const w = x1 - x0;
+        const h = y1 - y0;
+        const minSpan = Math.max(4, sashW + 3);
+        const canSplitX = w >= minSpan * 2;
+        const canSplitY = h >= minSpan * 2;
+
+        if (depthLeft <= 0 || (!canSplitX && !canSplitY)) {
+          const rFill = hash2(nodeId, mSeed, 311);
+          const rColor = hash2(nodeId + 47, mSeed, 733);
+          const myLeaf = leafCounter++;
+          let fillIdx = groundIdx;
+          if (mStyle === "colorblock") {
+            fillIdx = lumOrder[(myLeaf + Math.floor(rColor * K)) % K];
+          } else if (rFill < colDensity || myLeaf % 4 === 1) {
+            fillIdx = accentPool[(myLeaf + Math.floor(rColor * accentPool.length)) % accentPool.length];
+          }
+          for (let yy = y0; yy < y1; yy++) {
+            for (let xx = x0; xx < x1; xx++) {
+              mondrianGrid[yy * mondW + xx] = fillIdx;
+            }
+          }
+          return;
+        }
+
+        let splitVert = canSplitX && (!canSplitY || w / Math.max(1, h) > 1.28 || (h / Math.max(1, w) <= 1.28 && hash2(nodeId, depthLeft, mSeed) < 0.5));
+        const frac = 0.3 + hash2(nodeId + 19, depthLeft + 7, mSeed + 101) * 0.4; // Asymmetric 30%..70% De Stijl ratio
+
+        if (splitVert) {
+          const sx = Math.max(x0 + minSpan, Math.min(x1 - minSpan, Math.round(x0 + w * frac)));
+          splitRect(x0, y0, sx, y1, depthLeft - 1, nodeId * 2 + 1);
+          splitRect(Math.min(x1, sx + sashW), y0, x1, y1, depthLeft - 1, nodeId * 2 + 2);
+          for (let yy = y0; yy < y1; yy++) {
+            for (let sw = 0; sw < sashW && sx + sw < x1; sw++) {
+              if (mStyle === "boogie") {
+                const stud = hash2(sx + sw, Math.floor(yy / 2), mSeed + 59) < 0.28;
+                mondrianGrid[yy * mondW + (sx + sw)] = stud
+                  ? accentPool[(yy + sx) % accentPool.length]
+                  : boogieSashIdx;
+              } else {
+                mondrianGrid[yy * mondW + (sx + sw)] = darkSashIdx;
+              }
+            }
+          }
+        } else {
+          const sy = Math.max(y0 + minSpan, Math.min(y1 - minSpan, Math.round(y0 + h * frac)));
+          splitRect(x0, y0, x1, sy, depthLeft - 1, nodeId * 2 + 1);
+          splitRect(x0, Math.min(y1, sy + sashW), x1, y1, depthLeft - 1, nodeId * 2 + 2);
+          for (let xx = x0; xx < x1; xx++) {
+            for (let sw = 0; sw < sashW && sy + sw < y1; sw++) {
+              if (mStyle === "boogie") {
+                const stud = hash2(Math.floor(xx / 2), sy + sw, mSeed + 83) < 0.28;
+                mondrianGrid[(sy + sw) * mondW + xx] = stud
+                  ? accentPool[(xx + sy) % accentPool.length]
+                  : boogieSashIdx;
+              } else {
+                mondrianGrid[(sy + sw) * mondW + xx] = darkSashIdx;
+              }
+            }
+          }
+        }
+      };
+
+      // Subdivide both the visible central viewport [cols*0.5 .. cols*1.5] and full 2x overscan cleanly
+      splitRect(0, 0, mondW, mondH, maxDepth + 1, 1);
+    }
+
+    let placedNativeHsts = false;
+
     const tOffX = Number(state.mathTransform?.offsetX) || 0;
     const tOffY = Number(state.mathTransform?.offsetY) || 0;
     const tScale = Math.max(0.25, Number(state.mathTransform?.scale) || 1.0);
@@ -10418,6 +12146,226 @@
         // Gamma curve emphasizes luminous flame tongues & embers while keeping cool smoke dark
         const norm = Math.max(0, Math.min(1, Math.pow(heat, 0.78)));
         state.manualCells.set(key, { t: 0, a: pickGrad(norm), b: -1 });
+      } else if (patternId === "tide-moon") {
+        // Tide & Moon Rhythm (defaults to Samish Island, WA; supports any NOAA or global coastal location!)
+        const locQuery = String(getMathParam(patternId, "location") || "Samish Island, WA");
+        const tideProf = getSyncTideProfile(locQuery);
+        const tmStyle = String(getMathParam(patternId, "style") || "horizon");
+        const spanDays = clampNumber(Number(getMathParam(patternId, "days")), 7, 30, 29);
+        const exag = clampNumber(Number(getMathParam(patternId, "inequality")), 0.4, 1.6, 1.0);
+        const ineq = clampNumber(tideProf.ineq * exag, 0, 1.35, 0.72);
+        const rangeScale = clampNumber((tideProf.rangeScale || 0.95) * exag, 0.3, 1.55, 0.95);
+        const phaseLag = Number(tideProf.phaseLag) || 0;
+        const strataCnt = Math.max(3, Math.min(10, Math.round(Number(getMathParam(patternId, "strata")) || 6)));
+        const moonScale = clampNumber(Number(getMathParam(patternId, "moonSize")), 0, 1.5, 1.0);
+        const startDay = clampNumber(Number(getMathParam(patternId, "phaseShift")), 0, 29, 0);
+        const SYNODIC = 29.5306;
+
+        // 3D spherical lunar terminator: phase01 in [0, 1) -> 0=New, 0.25=First Qtr, 0.5=Full, 0.75=Third Qtr
+        const evalMoon = (dx, dy, rad, phase01) => {
+          if (rad <= 0.005) return -1;
+          const rNorm = Math.hypot(dx, dy) / rad;
+          if (rNorm > 1.0) return -1;
+          const ux = dx / rad;
+          const uy = dy / rad;
+          const uz = Math.sqrt(Math.max(0, 1 - ux * ux - uy * uy));
+          const ang = phase01 * Math.PI * 2;
+          const lx = Math.sin(ang);
+          const lz = -Math.cos(ang);
+          const illum = ux * lx + uz * lz;
+          if (illum > 0.02) {
+            return 0.86 + 0.14 * Math.min(1, illum);
+          }
+          return rNorm > 0.8 ? 0.36 : 0.16;
+        };
+
+        // Sample interpolated real NOAA daily envelope if fetched for this station
+        const sampleNoaaEnvelope = (day) => {
+          const envs = tideProf.dailyEnvelopes;
+          if (!envs || envs.length < 2) return null;
+          const pos = ((day % envs.length) + envs.length) % envs.length;
+          const i0 = Math.floor(pos);
+          const i1 = (i0 + 1) % envs.length;
+          const f = pos - i0;
+          const u = f * f * (3 - 2 * f);
+          const e0 = envs[i0];
+          const e1 = envs[i1];
+          return {
+            hhw: e0.hhw + (e1.hhw - e0.hhw) * u,
+            lhw: e0.lhw + (e1.lhw - e0.lhw) * u,
+            hlw: e0.hlw + (e1.hlw - e0.hlw) * u,
+            llw: e0.llw + (e1.llw - e0.llw) * u,
+          };
+        };
+
+        // Coastal tidal constituents at continuous `day` calibrated to the selected location
+        const evalTideComponents = (day) => {
+          const p = ((day / SYNODIC) % 1 + 1) % 1;
+          const noaaEnv = sampleNoaaEnvelope(day);
+          let springEnv = 0.5 + 0.5 * Math.cos(p * Math.PI * 4 - phaseLag * 0.25);
+          if (noaaEnv) {
+            // Blend real NOAA daily tidal range (hhw - llw) directly into spring-neap swell!
+            const realSpan = Math.max(0, Math.min(1, (noaaEnv.hhw - noaaEnv.llw - 0.35) / 0.55));
+            springEnv = springEnv * 0.35 + realSpan * 0.65;
+          }
+          const detailBlend = Math.max(0, Math.min(1, (18 - spanDays) / 9));
+          const m2 = Math.cos(day * Math.PI * 2 * 1.9322 + phaseLag);
+          const s2 = Math.cos(day * Math.PI * 2 * 2.0 + phaseLag * 1.1);
+          const k1 = Math.cos(day * Math.PI * 2 * 1.0027 - 0.55 + phaseLag * 0.5);
+          const o1 = Math.cos(day * Math.PI * 2 * 0.9295 + 0.3 + phaseLag * 0.5);
+          const fineWave = (m2 * 0.52 + s2 * 0.26 + (k1 * 0.6 + o1 * 0.4) * 0.45 * ineq) * detailBlend * rangeScale;
+          const swellRipple =
+            (Math.sin(day * 0.85 + phaseLag) * 0.07 + Math.cos(day * 1.45 - 0.4 + phaseLag) * 0.045 * ineq) *
+            rangeScale;
+          return { p, springEnv, fineWave, swellRipple, noaaEnv };
+        };
+
+        let norm = 0.5;
+
+        if (tmStyle === "radial") {
+          const dx = nx - 0.5;
+          const dy = ny - 0.5;
+          const r = Math.hypot(dx, dy) * 2.0;
+          const centerPhase = (((startDay + spanDays * 0.5) / SYNODIC) % 1 + 1) % 1;
+          const mRad = 0.28 * moonScale;
+          const mVal = evalMoon(dx * 2.0, dy * 2.0, mRad, centerPhase);
+          if (mVal >= 0) {
+            norm = mVal;
+          } else {
+            const theta = (Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2);
+            const day = startDay + theta * SYNODIC;
+            const tc = evalTideComponents(day);
+            const tidalBulge =
+              (0.085 * tc.springEnv +
+                0.045 * ineq * Math.cos(theta * Math.PI * 6 + phaseLag) +
+                0.03 * Math.sin(theta * Math.PI * 12 + phaseLag)) *
+              rangeScale;
+            const ringPos = Math.max(0, (r - mRad - 0.04 + tidalBulge) / Math.max(0.2, 1.05 - mRad));
+            const bandIdx = Math.floor(ringPos * strataCnt);
+            norm = Math.max(0.04, Math.min(0.84, 0.82 - (bandIdx / Math.max(1, strataCnt)) * 0.76));
+          }
+        } else if (tmStyle === "calendar") {
+          const day = startDay + nx * spanDays;
+          const tc = evalTideComponents(day);
+          const skyH = moonScale > 0 ? 0.24 : 0;
+          if (ny < skyH && moonScale > 0) {
+            const moonSlots = 7;
+            const slotW = 1 / moonSlots;
+            const sIdx = Math.min(moonSlots - 1, Math.max(0, Math.floor(nx / slotW)));
+            const mCx = (sIdx + 0.5) * slotW;
+            const mCy = skyH * 0.52;
+            const mDay = startDay + mCx * spanDays;
+            const mPhase = ((mDay / SYNODIC) % 1 + 1) % 1;
+            const mVal = evalMoon(nx - mCx, ny - mCy, Math.min(slotW * 0.36, skyH * 0.36) * moonScale, mPhase);
+            norm = mVal >= 0 ? mVal : 0.05 + (ny / skyH) * 0.08;
+          } else {
+            const wy = (ny - skyH) / Math.max(0.1, 1 - skyH);
+            let hhw, lhw, hlw, llw;
+            if (tc.noaaEnv) {
+              // Real NOAA station daily HHW, LHW, HLW, LLW mapped to quilt depth!
+              const mapDepth = (hNorm) => 0.9 - Math.max(0, Math.min(1, 0.5 + (hNorm - 0.5) * rangeScale)) * 0.78;
+              hhw = mapDepth(tc.noaaEnv.hhw) - tc.fineWave * 0.06;
+              lhw = mapDepth(tc.noaaEnv.lhw) - tc.fineWave * 0.04;
+              hlw = mapDepth(tc.noaaEnv.hlw) + tc.fineWave * 0.04;
+              llw = mapDepth(tc.noaaEnv.llw) + tc.fineWave * 0.06;
+            } else {
+              const amp = (0.14 + 0.21 * tc.springEnv) * rangeScale;
+              const diurn = 0.11 * ineq * (0.55 + 0.45 * Math.sin(tc.p * Math.PI * 2 + 0.6 + phaseLag));
+              hhw = 0.46 - amp - diurn * 0.65 - tc.fineWave * 0.08;
+              lhw = 0.48 - amp * 0.52 + diurn * 0.45 - tc.fineWave * 0.05;
+              hlw = 0.56 + amp * 0.48 - diurn * 0.5 + tc.fineWave * 0.05;
+              llw = 0.58 + amp + diurn * 0.85 + tc.fineWave * 0.08;
+            }
+
+            if (wy < hhw) {
+              norm = 0.12;
+            } else if (wy < lhw) {
+              norm = 0.88;
+            } else if (wy < (lhw + hlw) * 0.5) {
+              norm = 0.66;
+            } else if (wy < hlw) {
+              norm = 0.46;
+            } else if (wy < llw) {
+              norm = 0.28;
+            } else {
+              norm = 0.74;
+            }
+          }
+        } else if (tmStyle === "strata") {
+          const day = startDay + nx * spanDays;
+          const tc = evalTideComponents(day);
+          let mVal = -1;
+          if (moonScale > 0) {
+            const moonPhase = (((startDay + spanDays * 0.5) / SYNODIC) % 1 + 1) % 1;
+            mVal = evalMoon(nx - 0.5, ny - 0.24, 0.12 * moonScale, moonPhase);
+          }
+          if (mVal >= 0) {
+            norm = mVal;
+          } else {
+            const harmonic =
+              (Math.sin(nx * Math.PI * 2 * 1.5 + ny * 3.2 + phaseLag) * (0.06 + 0.05 * tc.springEnv) +
+                Math.cos(nx * Math.PI * 2 * 3.0 - ny * 4.5 + phaseLag) * 0.035 * ineq) *
+                rangeScale +
+              tc.fineWave * 0.06;
+            const level = Math.max(0, Math.min(0.999, ny + harmonic - (tc.springEnv - 0.5) * 0.08 * rangeScale));
+            const bIdx = Math.floor(level * strataCnt);
+            norm = 0.88 - (bIdx / Math.max(1, strataCnt - 1)) * 0.8;
+          }
+        } else {
+          // Default "horizon": Coastal Horizon & Moon Arc above location-calibrated tide bands
+          const day = startDay + nx * spanDays;
+          const tc = evalTideComponents(day);
+          const skyBase = moonScale > 0 ? 0.34 : 0.0;
+          const highSwell = tc.noaaEnv ? (tc.noaaEnv.hhw - 0.5) * 0.16 * rangeScale : (tc.springEnv - 0.35) * 0.1 * rangeScale;
+          const horizonY =
+            skyBase +
+            (moonScale > 0 ? 0.02 : 0.12) -
+            highSwell -
+            tc.swellRipple * 0.55 -
+            tc.fineWave * 0.05;
+
+          if (moonScale > 0 && ny < horizonY) {
+            const moonCount = 5;
+            let hitMoon = -1;
+            for (let m = 0; m < moonCount; m++) {
+              const mx = 0.1 + (m / (moonCount - 1)) * 0.8;
+              const my = 0.165 - 0.05 * Math.sin((m / (moonCount - 1)) * Math.PI);
+              const mDay = startDay + mx * spanDays;
+              const mPhase = ((mDay / SYNODIC) % 1 + 1) % 1;
+              const mv = evalMoon(nx - mx, ny - my, 0.058 * moonScale, mPhase);
+              if (mv >= 0) {
+                hitMoon = mv;
+                break;
+              }
+            }
+            if (hitMoon >= 0) {
+              norm = hitMoon;
+            } else {
+              const skyT = Math.max(0, Math.min(1, ny / Math.max(0.08, horizonY)));
+              norm = 0.03 + Math.pow(skyT, 2.2) * 0.18;
+            }
+          } else {
+            const wy = (ny - horizonY) / Math.max(0.15, 1 - horizonY);
+            const layerWave =
+              (Math.sin(nx * Math.PI * 2 * (1.2 + wy * 1.4) + wy * 4.0 + phaseLag) * 0.045 * (0.6 + 0.6 * tc.springEnv) +
+                Math.cos(nx * Math.PI * 2 * 2.4 - wy * 3.0 + phaseLag) * 0.03 * ineq) *
+                rangeScale +
+              tc.fineWave * 0.04;
+            const depth = Math.max(0, Math.min(0.999, wy + layerWave));
+            const band = Math.floor(depth * strataCnt);
+            let waterTone = 0.84 - (band / Math.max(1, strataCnt - 1)) * 0.72;
+
+            const fullProximity = Math.max(0, Math.cos((tc.p - 0.5) * Math.PI * 2));
+            if (fullProximity > 0.55 && depth < 0.55) {
+              const shimmer = Math.sin(ny * cols * 1.6 + nx * 19.0 + phaseLag);
+              if (shimmer > 0.35) {
+                waterTone = Math.min(0.95, waterTone + 0.22 * fullProximity);
+              }
+            }
+            norm = Math.max(0.08, Math.min(0.95, waterTone));
+          }
+        }
+        state.manualCells.set(key, { t: 0, a: pickGrad(norm), b: -1 });
       } else if (patternId === "perlin") {
         // True 2D Gradient Perlin Noise (Ken Perlin 2002 quintic fade 6t^5 - 15t^4 + 10t^3)
         // with fBm Clouds, Marbled Silk / Agate, Ridged Mountain Veins, and Domain-Warped Fluid Swirl
@@ -10638,6 +12586,326 @@
           inShape = Math.hypot(lx - 0.5, ly - 0.5) <= 0.42;
         }
         state.manualCells.set(key, { t: 0, a: inShape ? cA : cB, b: -1 });
+      } else if (patternId === "mondrian") {
+        const mx = (((Math.floor((nx + 0.5) * cols) % mondW) + mondW) % mondW);
+        const my = (((Math.floor((ny + 0.5) * rows) % mondH) + mondH) % mondH);
+        const pIdx = mondrianGrid ? mondrianGrid[my * mondW + mx] : lumOrder[K - 1];
+        state.manualCells.set(key, { t: 0, a: pIdx, b: -1 });
+      } else if (patternId === "gees-bend") {
+        // Gee's Bend / Improv Piecing: hand-cut wonky housetops, strip patchwork, corduroy columns & floating slabs
+        const gbStyle = String(getMathParam(patternId, "style") || "housetop");
+        const bCount = Math.max(1, Math.min(5, Math.round(Number(getMathParam(patternId, "blocks")) || 2)));
+        const wonk = clampNumber(Number(getMathParam(patternId, "wonk")), 0, 1.2, 0.6);
+        const stripCnt = Math.max(2, Math.min(8, Math.round(Number(getMathParam(patternId, "strips")) || 4)));
+        const gbSeed = Math.round(Number(getMathParam(patternId, "seed")) || 9);
+
+        // Organic hand-sewn seam wave so borders between blocks gently drift instead of mechanical ruler lines
+        const warpX = nx + wonk * 0.055 * Math.sin(ny * Math.PI * 2.3 + gbSeed * 1.1);
+        const warpY = ny + wonk * 0.055 * Math.cos(nx * Math.PI * 2.1 - gbSeed * 0.7);
+        const gx = warpX * bCount;
+        const gy = warpY * bCount;
+        const bx = Math.floor(gx);
+        const by = Math.floor(gy);
+        const lx = gx - bx; // 0..1 inside improv block
+        const ly = gy - by;
+        const bHash = hash2(bx, by, gbSeed);
+        const tilt = (hash2(bx + 13, by + 29, gbSeed) - 0.5) * 0.34 * wonk;
+        const tx = (lx - 0.5) * Math.cos(tilt) - (ly - 0.5) * Math.sin(tilt) + 0.5;
+        const ty = (lx - 0.5) * Math.sin(tilt) + (ly - 0.5) * Math.cos(tilt) + 0.5;
+
+        let pIdx = lumOrder[0];
+        if (gbStyle === "housetop") {
+          // Off-center drifting Housetop / Bento medallion with asymmetric hand-cut log widths
+          const hearthX = 0.5 + (hash2(bx + 3, by + 7, gbSeed) - 0.5) * 0.34 * wonk;
+          const hearthY = 0.5 + (hash2(bx + 17, by + 41, gbSeed) - 0.5) * 0.34 * wonk;
+          const scaleL = 0.78 + hash2(bx + 5, by, gbSeed) * 0.45 * wonk;
+          const scaleR = 0.78 + hash2(bx + 11, by, gbSeed) * 0.45 * wonk;
+          const scaleT = 0.78 + hash2(bx, by + 19, gbSeed) * 0.45 * wonk;
+          const scaleB = 0.78 + hash2(bx, by + 23, gbSeed) * 0.45 * wonk;
+          const dLeft = tx < hearthX ? ((hearthX - tx) / Math.max(0.15, hearthX)) * scaleL : 0;
+          const dRight = tx >= hearthX ? ((tx - hearthX) / Math.max(0.15, 1 - hearthX)) * scaleR : 0;
+          const dTop = ty < hearthY ? ((hearthY - ty) / Math.max(0.15, hearthY)) * scaleT : 0;
+          const dBot = ty >= hearthY ? ((ty - hearthY) / Math.max(0.15, 1 - hearthY)) * scaleB : 0;
+          const ringDist = Math.max(dLeft, dRight, dTop, dBot);
+          const ringIdx = Math.floor(ringDist * stripCnt);
+          const quadTone = tx + ty > hearthX + hearthY ? 0 : Math.max(1, Math.floor(K / 2));
+          pIdx = lumOrder[(ringIdx * 2 + quadTone + Math.floor(bHash * K)) % K];
+        } else if (gbStyle === "corduroy") {
+          // Tall undulating work-clothes strip columns cut by irregular horizontal piecing seams
+          const colTarget = bCount * stripCnt;
+          const colPos = warpX * colTarget + wonk * 0.32 * Math.sin(ny * Math.PI * 3.1 + gbSeed);
+          const colId = Math.floor(colPos);
+          const segFreq = 1.5 + hash2(colId, 3, gbSeed) * 3.5;
+          const segPos = ny * segFreq + hash2(colId, 11, gbSeed) * 2.0 + (tx - lx) * 0.8;
+          const segId = Math.floor(segPos);
+          pIdx = lumOrder[Math.floor(hash2(colId * 7 + 3, segId * 13 + 5, gbSeed) * K) % K];
+        } else if (gbStyle === "slabs") {
+          // Floating asymmetric color slabs set in wide calm linen/indigo sashing grounds
+          const ground = lumOrder[K - 1];
+          const cx0 = 0.22 + hash2(bx, by, gbSeed + 3) * 0.16;
+          const cx1 = 0.68 + hash2(bx, by, gbSeed + 9) * 0.2;
+          const cy0 = 0.18 + hash2(bx, by, gbSeed + 15) * 0.18;
+          const cy1 = 0.66 + hash2(bx, by, gbSeed + 21) * 0.22;
+          if (tx >= cx0 && tx <= cx1 && ty >= cy0 && ty <= cy1) {
+            const innerSplit = 0.35 + hash2(bx + 2, by + 4, gbSeed) * 0.35;
+            const slabIdx = (bHash > 0.5 ? ty < cy0 + (cy1 - cy0) * innerSplit : tx < cx0 + (cx1 - cx0) * innerSplit) ? 0 : 1;
+            pIdx = lumOrder[Math.floor(hash2(bx * 5 + slabIdx, by * 7 + slabIdx, gbSeed + 31) * Math.max(1, K - 1))];
+          } else {
+            pIdx = ground;
+          }
+        } else {
+          // "patchwork": Alternating horizontal & vertical hand-cut variable-width strip blocks
+          const isVertical = ((bx + by + Math.floor(bHash * 3)) & 1) === 0;
+          const coord = isVertical ? tx : ty;
+          // Non-uniform cumulative strip widths via smooth warp
+          const warpedCoord = coord + 0.14 * wonk * Math.sin(coord * Math.PI * 2 + bHash * 6.28);
+          const sIdx = Math.floor(Math.max(0, warpedCoord) * stripCnt);
+          pIdx = lumOrder[Math.floor(hash2(bx * 11 + sIdx, by * 17 + (isVertical ? 1 : 2), gbSeed) * K) % K];
+        }
+        state.manualCells.set(key, { t: 0, a: pIdx, b: -1 });
+      } else if (patternId === "op-art") {
+        // 1960s Op Art Illusions (Vasarely Vega 3D Sphere, Bridget Riley Folded Squares, Blaze Vortex & Wave Ribbons)
+        const opStyle = String(getMathParam(patternId, "style") || "vega");
+        const freq = Math.max(3, Math.min(14, Number(getMathParam(patternId, "freq")) || 7));
+        const warp = clampNumber(Number(getMathParam(patternId, "warp")), 0.2, 1.6, 1.0);
+        const duotone = String(getMathParam(patternId, "tone") || "full") === "duotone";
+
+        let pIdx = lumOrder[0];
+        if (opStyle === "vega") {
+          // Victor Vasarely "Vega" 3D bulging hemisphere lens over a checkerboard lattice
+          const dx = (nx - 0.5) * 2;
+          const dy = (ny - 0.5) * 2;
+          const r = Math.hypot(dx, dy);
+          const sphereR = 0.78;
+          let ux = dx;
+          let uy = dy;
+          let shade = 0.5;
+          if (r < sphereR) {
+            const rn = r / sphereR;
+            const z = Math.sqrt(Math.max(0, 1 - rn * rn));
+            // Spherical fisheye magnification pulls grid lines outward over the dome!
+            const lens = 1 / (1 + z * 0.85 * warp);
+            ux = dx * lens;
+            uy = dy * lens;
+            // Directional top-left 3D sphere lighting
+            shade = Math.max(0, Math.min(1, 0.35 + z * 0.5 + (-dx * 0.22 - dy * 0.22)));
+          } else {
+            shade = 0.28;
+          }
+          const gx = Math.floor((ux + 2) * freq * 0.5);
+          const gy = Math.floor((uy + 2) * freq * 0.5);
+          const checker = (gx + gy) & 1;
+          if (duotone || K <= 2) {
+            pIdx = checker ? lumOrder[K - 1] : lumOrder[0];
+          } else if (r < sphereR) {
+            pIdx = checker
+              ? pickGrad(Math.min(0.99, 0.58 + shade * 0.42))
+              : pickGrad(Math.max(0.02, shade * 0.42));
+          } else {
+            pIdx = checker ? lumOrder[Math.max(1, K - 2)] : lumOrder[0];
+          }
+        } else if (opStyle === "riley") {
+          // Bridget Riley "Movement in Squares" — progressive horizontal compression into a spatial fold!
+          const creaseX = 0.62;
+          const distFromCrease = nx - creaseX;
+          // Nonlinear power curve compresses column widths tightly near creaseX
+          const sign = distFromCrease < 0 ? -1 : 1;
+          const absD = Math.abs(distFromCrease) / (sign < 0 ? creaseX : 1 - creaseX);
+          const compressed = sign * Math.pow(absD, Math.max(0.3, 1 / (1 + warp * 0.95)));
+          const colIdx = Math.floor((compressed + 2) * freq);
+          const rowIdx = Math.floor(ny * freq * 1.4);
+          const checker = (colIdx + rowIdx) & 1;
+          if (duotone || K <= 2) {
+            pIdx = checker ? lumOrder[K - 1] : lumOrder[0];
+          } else {
+            // Subtle crease shadow deepens the 3D spatial fold!
+            const foldLight = 0.25 + 0.75 * Math.pow(absD, 0.55);
+            pIdx = checker ? pickGrad(Math.min(0.99, 0.48 + foldLight * 0.52)) : pickGrad(foldLight * 0.28);
+          }
+        } else if (opStyle === "blaze") {
+          // Bridget Riley "Blaze" eccentric serrated rotational vortex
+          const baseDx = (nx - 0.5) * 2;
+          const baseDy = (ny - 0.5) * 2;
+          const r0 = Math.hypot(baseDx, baseDy);
+          // Slight eccentric center drift per ring creates kinetic spinning illusion!
+          const ringF = r0 * freq;
+          const ringIdx = Math.floor(ringF);
+          const eccX = baseDx + 0.08 * warp * Math.cos(ringIdx * 0.9);
+          const eccY = baseDy + 0.08 * warp * Math.sin(ringIdx * 0.9);
+          const theta = Math.atan2(eccY, eccX);
+          const zig = (ringIdx & 1 ? 1 : -1) * (ringF - ringIdx) * 0.45 * warp;
+          const spoke = Math.floor(((theta / (Math.PI * 2) + zig + 4) * (freq * 2))) & 1;
+          pIdx = duotone || K <= 2
+            ? (spoke ? lumOrder[K - 1] : lumOrder[0])
+            : spoke
+              ? pickGrad(Math.min(0.99, 0.55 + (1 - Math.min(1, r0)) * 0.45))
+              : pickGrad(Math.min(0.42, r0 * 0.35));
+        } else {
+          // "ribbons": Undulating sinusoidal Op-Art ribbons
+          const wave = Math.sin(nx * Math.PI * 2 * 1.5) * 0.18 * warp + Math.cos(ny * Math.PI * 2) * 0.1 * warp;
+          const stripeF = (ny + wave + 2) * freq * 1.5;
+          const sIdx = Math.floor(stripeF) & 1;
+          const crest = 0.5 + 0.5 * Math.cos(nx * Math.PI * 3);
+          pIdx = duotone || K <= 2
+            ? (sIdx ? lumOrder[K - 1] : lumOrder[0])
+            : sIdx
+              ? pickGrad(0.55 + crest * 0.44)
+              : pickGrad(crest * 0.38);
+        }
+        state.manualCells.set(key, { t: 0, a: pIdx, b: -1 });
+      } else if (patternId === "hst-blocks") {
+        // Native HST Classic Quilt Blocks (Storm at Sea, Pinwheel Galaxy, Flying Geese Swarms, Mariner's Compass)
+        const blkType = String(getMathParam(patternId, "block") || "storm-at-sea");
+        const rep = Math.max(1, Math.min(6, Math.round(Number(getMathParam(patternId, "repeat")) || 3)));
+        const flow = String(getMathParam(patternId, "flow") || "radial");
+        const bSeed = Math.round(Number(getMathParam(patternId, "seed")) || 3);
+
+        const pickBlockPair = (bx, by) => {
+          const lightBg = lumOrder[K - 1];
+          const midLight = lumOrder[Math.max(0, K - 2)];
+          let darkFg = lumOrder[0];
+          let accentFg = lumOrder[Math.min(K - 1, Math.max(0, Math.floor(K * 0.38)))];
+          if (K >= 3) {
+            if (flow === "radial") {
+              const dist = Math.hypot((bx + 0.5) / rep - 0.5, (by + 0.5) / rep - 0.5) * 1.42;
+              const poolLen = Math.max(1, K - 1);
+              const idx1 = Math.min(poolLen - 1, Math.floor(Math.min(0.999, dist) * poolLen));
+              const idx2 = (idx1 + 1) % poolLen;
+              darkFg = lumOrder[idx1];
+              accentFg = lumOrder[idx2];
+            } else if (flow === "checker") {
+              const odd = (bx + by) & 1;
+              darkFg = odd ? lumOrder[Math.min(K - 2, 1)] : lumOrder[0];
+              accentFg = odd ? lumOrder[0] : lumOrder[Math.min(K - 2, Math.floor(K * 0.45))];
+            } else {
+              const h = hash2(bx, by, bSeed);
+              const poolLen = Math.max(1, K - 1);
+              darkFg = lumOrder[Math.floor(h * poolLen)];
+              accentFg = lumOrder[(Math.floor(h * poolLen) + 1) % poolLen];
+            }
+          }
+          return { darkFg, accentFg, lightBg, midLight };
+        };
+
+        let outCell = { t: 0, a: lumOrder[0], b: -1 };
+
+        if (blkType === "pinwheel") {
+          // Each Pinwheel block is a 2x2 HST module; tile `rep * 2` modules across the grid
+          const modSpan = Math.max(2, rep * 2);
+          const gx = Math.floor(((nx % 1 + 1) % 1) * modSpan * 2);
+          const gy = Math.floor(((ny % 1 + 1) % 1) * modSpan * 2);
+          const bx = Math.floor(gx / 2);
+          const by = Math.floor(gy / 2);
+          const mc = gx & 1;
+          const mr = gy & 1;
+          const { darkFg, accentFg, lightBg } = pickBlockPair(bx % rep, by % rep);
+          const fg = (bx + by) & 1 ? accentFg : darkFg;
+          const spinCCW = ((bx + by) & 1) === 1;
+          const c1 = spinCCW ? lightBg : fg;
+          const c2 = spinCCW ? fg : lightBg;
+          // Exact 4-blade pinwheel around (1,1): '\' at (0,0)/(1,1), '/' at (1,0)/(0,1)
+          if (mc === 0 && mr === 0) outCell = { t: 2, a: c2, b: c1 };
+          else if (mc === 1 && mr === 0) outCell = { t: 1, a: c2, b: c1 };
+          else if (mc === 1 && mr === 1) outCell = { t: 2, a: c1, b: c2 };
+          else outCell = { t: 1, a: c1, b: c2 };
+        } else if (blkType === "flying-geese") {
+          // Alternating vertical columns of 2x1 Flying Geese flocks (▲ upward & ▼ downward)
+          const flockCols = Math.max(2, rep * 2);
+          const gooseRows = Math.max(4, rep * 4);
+          const gx = Math.floor(((nx % 1 + 1) % 1) * flockCols * 2);
+          const gy = Math.floor(((ny % 1 + 1) % 1) * gooseRows);
+          const flockIdx = Math.floor(gx / 2);
+          const mc = gx & 1; // 0 = left wing, 1 = right wing
+          const { darkFg, accentFg, lightBg } = pickBlockPair(flockIdx % rep, Math.floor((gy / gooseRows) * rep));
+          const goose = (gy + flockIdx) % 2 === 0 ? darkFg : accentFg;
+          const pointUp = (flockIdx & 1) === 0;
+          if (pointUp) {
+            // ▲ Goose: mc=0 '/' (TL=sky, BR=goose), mc=1 '\' (BL=goose, TR=sky)
+            outCell = mc === 0 ? { t: 1, a: lightBg, b: goose } : { t: 2, a: goose, b: lightBg };
+          } else {
+            // ▼ Goose: mc=0 '\' (BL=sky, TR=goose), mc=1 '/' (TL=goose, BR=sky)
+            outCell = mc === 0 ? { t: 2, a: lightBg, b: goose } : { t: 1, a: goose, b: lightBg };
+          }
+        } else if (blkType === "compass") {
+          // Mariner's Compass 8- & 16-point radiating HST star medallion
+          const gx = ((nx * rep) % 1 + 1) % 1;
+          const gy = ((ny * rep) % 1 + 1) % 1;
+          const bx = Math.floor(nx * rep);
+          const by = Math.floor(ny * rep);
+          const { darkFg, accentFg, lightBg, midLight } = pickBlockPair(bx, by);
+          const dx = (gx - 0.5) * 2;
+          const dy = (gy - 0.5) * 2;
+          const rad = Math.hypot(dx, dy);
+          const theta = Math.atan2(dy, dx);
+          const sameSign = (dx >= 0) === (dy >= 0);
+          const diag = sameSign ? 2 : 1; // Mirrors cleanly across all 4 quadrants
+          if (rad < 0.18) {
+            outCell = { t: 0, a: accentFg, b: -1 };
+          } else if (rad <= 0.96) {
+            const pts = rad < 0.52 ? 8 : 16;
+            const sector = (Math.PI * 2) / pts;
+            let la = ((theta % sector) + sector) % sector;
+            if (la > sector * 0.5) la = sector - la;
+            const rayDist = rad * (Math.cos(la) + Math.sin(la) * (pts === 8 ? 1.55 : 2.1));
+            if (rayDist < 0.92) {
+              const isEdge = rayDist > 0.72;
+              const rayCol = pts === 8 ? darkFg : accentFg;
+              if (isEdge && isSquareGrid) {
+                const swap = dy < 0;
+                outCell = { t: diag, a: swap ? lightBg : rayCol, b: swap ? rayCol : lightBg };
+              } else {
+                outCell = { t: 0, a: rayCol, b: -1 };
+              }
+            } else {
+              outCell = { t: 0, a: rad < 0.56 ? midLight : lightBg, b: -1 };
+            }
+          } else {
+            outCell = { t: 0, a: lightBg, b: -1 };
+          }
+        } else {
+          // Default "storm-at-sea": Traditional 4x4 Storm at Sea Diamond-in-Square + Sawtooth Wave Illusion!
+          const tileCells = Math.max(4, rep * 4);
+          const gx = Math.floor(((nx % 1 + 1) % 1) * tileCells);
+          const gy = Math.floor(((ny % 1 + 1) % 1) * tileCells);
+          const bx = Math.floor(gx / 4);
+          const by = Math.floor(gy / 4);
+          const mc = gx % 4;
+          const mr = gy % 4;
+          const { darkFg, accentFg, lightBg, midLight } = pickBlockPair(bx % rep, by % rep);
+
+          // Center 2x2 (mc in 1..2, mr in 1..2): Diamond-in-a-Square
+          if (mc >= 1 && mc <= 2 && mr >= 1 && mr <= 2) {
+            if (mc === 1 && mr === 1) outCell = { t: 1, a: midLight, b: accentFg };
+            else if (mc === 2 && mr === 1) outCell = { t: 2, a: accentFg, b: midLight };
+            else if (mc === 1 && mr === 2) outCell = { t: 2, a: midLight, b: accentFg };
+            else outCell = { t: 1, a: accentFg, b: midLight };
+          } else if ((mc === 0 || mc === 3) && (mr === 0 || mr === 3)) {
+            // 4 Corners: Secondary junction diamonds that connect neighboring blocks into rolling waves!
+            if (mc === 0 && mr === 0) outCell = { t: 1, a: darkFg, b: lightBg };
+            else if (mc === 3 && mr === 0) outCell = { t: 2, a: lightBg, b: darkFg };
+            else if (mc === 0 && mr === 3) outCell = { t: 2, a: darkFg, b: lightBg };
+            else outCell = { t: 1, a: lightBg, b: darkFg };
+          } else if (mr === 0) {
+            // Top Flying Goose wave crest
+            outCell = mc === 1 ? { t: 1, a: lightBg, b: darkFg } : { t: 2, a: darkFg, b: lightBg };
+          } else if (mr === 3) {
+            // Bottom Flying Goose wave crest
+            outCell = mc === 1 ? { t: 2, a: lightBg, b: darkFg } : { t: 1, a: darkFg, b: lightBg };
+          } else if (mc === 0) {
+            // Left vertical Flying Goose wave crest
+            outCell = mr === 1 ? { t: 1, a: lightBg, b: darkFg } : { t: 2, a: lightBg, b: darkFg };
+          } else {
+            // Right vertical Flying Goose wave crest
+            outCell = mr === 1 ? { t: 2, a: darkFg, b: lightBg } : { t: 1, a: darkFg, b: lightBg };
+          }
+        }
+
+        if (!isSquareGrid || K < 2) {
+          outCell = { t: 0, a: outCell.a, b: -1 };
+        } else if (outCell.t !== 0) {
+          placedNativeHsts = true;
+        }
+        state.manualCells.set(key, outCell);
       } else if (patternId === "kaleidoscope") {
         // N-fold dihedral mirror symmetry (D_n): fold angle into [0, PI/folds] mirrored wedge
         const folds = Math.max(4, Math.round(Number(getMathParam(patternId, "folds")) || 8));
@@ -10801,6 +13069,9 @@
       }
     }
 
+    if (placedNativeHsts) {
+      ensureHstEnabledForTrianglePaint();
+    }
     renderQuilt();
     if (record) {
       recordHistory(`Generated ${spec.label}`, coalesceKey);
@@ -12351,12 +14622,12 @@
     const cellW = state.layoutCellW || Math.round(quiltCanvas.width / Math.max(1, cols));
     const cellH = state.layoutCellH || Math.round(quiltCanvas.height / Math.max(1, rows));
     const squarePx = Math.min(cellW, cellH);
-    drawQuiltCellsToContext(quiltCtx, cols, rows, squarePx, {
+    drawFramedQuiltToContext(quiltCtx, cols, rows, cellW, cellH, {
       grayscale: false,
       showSeams: state.showSeamLines,
-      cellW,
-      cellH,
     });
+    drawRulerGridOverlay(quiltCtx, cols, rows, cellW, cellH, { padPx: state.framePadPx || 0 });
+    drawRuleOfThirdsOverlay(quiltCtx, quiltCanvas.width, quiltCanvas.height);
     drawPaintCursorOverlay(squarePx);
   }
 
@@ -12436,6 +14707,7 @@
 
   function drawPaintCursorOverlay(squarePx) {
     if (!state.paintMode || !paintHoverCell || squarePx <= 0) return;
+    const padPx = state.framePadPx || 0;
     const isEyedropper = state.paintBrush === "eyedropper";
     const cfg = getLayoutConfig();
     if (cfg.stagger !== "none" && state.layoutCells.length > 0) {
@@ -12446,10 +14718,10 @@
           ? state.layoutCells[paintHoverCell.cellIdx]
           : state.layoutCells.find((item) => item.c === paintHoverCell.col && item.r === paintHoverCell.row);
       if (!hovered) return;
-      const bx = Math.round(hovered.x0 * cellW);
-      const by = Math.round(hovered.y0 * cellH);
-      const bw = Math.max(2, Math.round(hovered.x1 * cellW) - bx);
-      const bh = Math.max(2, Math.round(hovered.y1 * cellH) - by);
+      const bx = padPx + Math.round(hovered.x0 * cellW);
+      const by = padPx + Math.round(hovered.y0 * cellH);
+      const bw = Math.max(2, padPx + Math.round(hovered.x1 * cellW) - bx);
+      const bh = Math.max(2, padPx + Math.round(hovered.y1 * cellH) - by);
       quiltCtx.save();
       if (!isEyedropper) {
         quiltCtx.fillStyle = "rgba(184, 77, 44, 0.18)";
@@ -12475,8 +14747,8 @@
     const r0 = Math.max(0, paintHoverCell.row - half);
     const r1 = Math.min(rows - 1, paintHoverCell.row + half);
 
-    const bx = c0 * squarePx;
-    const by = r0 * squarePx;
+    const bx = padPx + c0 * squarePx;
+    const by = padPx + r0 * squarePx;
     const bw = (c1 - c0 + 1) * squarePx;
     const bh = (r1 - r0 + 1) * squarePx;
 
@@ -12501,8 +14773,8 @@
         for (let c = c0; c <= c1; c++) {
           const diag = state.smoothableDiag[r * cols + c] || 0;
           if (diag > 0) {
-            const cx = c * squarePx;
-            const cy = r * squarePx;
+            const cx = padPx + c * squarePx;
+            const cy = padPx + r * squarePx;
             quiltCtx.fillStyle = "rgba(184, 77, 44, 0.28)";
             quiltCtx.fillRect(cx, cy, squarePx, squarePx);
             if (squarePx >= 8) {
@@ -12547,10 +14819,10 @@
 
     // Shift+Click straight-line preview from lastPaintedCell to hovered cell
     if (shiftHeld && lastPaintedCell && !activePaintStroke && state.paintBrush !== "fill") {
-      const x0 = (lastPaintedCell.col + 0.5) * squarePx;
-      const y0 = (lastPaintedCell.row + 0.5) * squarePx;
-      const x1 = (paintHoverCell.col + 0.5) * squarePx;
-      const y1 = (paintHoverCell.row + 0.5) * squarePx;
+      const x0 = padPx + (lastPaintedCell.col + 0.5) * squarePx;
+      const y0 = padPx + (lastPaintedCell.row + 0.5) * squarePx;
+      const x1 = padPx + (paintHoverCell.col + 0.5) * squarePx;
+      const y1 = padPx + (paintHoverCell.row + 0.5) * squarePx;
       quiltCtx.save();
       quiltCtx.setLineDash([6, 4]);
       quiltCtx.strokeStyle = "rgba(255, 255, 255, 0.9)";
@@ -12573,9 +14845,21 @@
   function clientToQuiltCell(clientX, clientY) {
     const rect = quiltCanvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const fx = (clientX - rect.left) / rect.width;
-    const fy = (clientY - rect.top) / rect.height;
-    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+    const rawFx = (clientX - rect.left) / rect.width;
+    const rawFy = (clientY - rect.top) / rect.height;
+    if (rawFx < 0 || rawFx > 1 || rawFy < 0 || rawFy > 1) return null;
+
+    // Account for optional outer Border + Binding margin around the patchwork center
+    const padPx = state.framePadPx || 0;
+    const cw = quiltCanvas.width || 1;
+    const ch = quiltCanvas.height || 1;
+    const innerW = Math.max(1, cw - 2 * padPx);
+    const innerH = Math.max(1, ch - 2 * padPx);
+    const px = rawFx * cw - padPx;
+    const py = rawFy * ch - padPx;
+    if (px < 0 || px > innerW || py < 0 || py > innerH) return null;
+    const fx = px / innerW;
+    const fy = py / innerH;
     const gx = fx * state.cols;
     const gy = fy * state.rows;
     const cfg = getLayoutConfig();
@@ -13424,6 +15708,9 @@
         cols: state.cols,
         gridLayout: state.gridLayout,
         showSeamLines: state.showSeamLines,
+        showRulerOverlay: state.showRulerOverlay,
+        rulerPreset: state.rulerPreset,
+        rulerSize: state.rulerSize,
         hstEnabled: state.hstEnabled,
         hstMode: state.hstMode,
         hstEdgeSensitivity: state.hstEdgeSensitivity,
@@ -13435,6 +15722,14 @@
         unit: state.unit,
         finishedSquareSize: state.finishedSquareSize,
         seamAllowance: state.seamAllowance,
+        borderEnabled: state.borderEnabled,
+        borderWidth: state.borderWidth,
+        borderSource: state.borderSource,
+        borderCustomHex: state.borderCustomHex,
+        bindingEnabled: state.bindingEnabled,
+        bindingStripIn: state.bindingStripIn,
+        bindingSource: state.bindingSource,
+        bindingCustomHex: state.bindingCustomHex,
         pageSize: pageSizeSelect.value,
         assemblyMode: assemblyModeSelect.value,
         crop: state.crop,
@@ -13506,7 +15801,7 @@
     if (!tipEl) return;
     const canHover = typeof window.matchMedia === "function" && window.matchMedia("(hover: hover)").matches;
     const TOOL_SELECTOR =
-      ".preview-toolbar button[title], .paint-toolbar button[title], .paint-toolbar label[title], .topbar-actions button[title]";
+      ".preview-toolbar button[title], .paint-toolbar button[title], .paint-toolbar label[title], .topbar-actions button[title], .quilt-dimensions-card button[title]";
     let activeTarget = null;
     let savedTitle = "";
     let showTimer = null;

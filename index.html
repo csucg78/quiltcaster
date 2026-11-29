@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-v3.png" />
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon-v3.png" />
   <link rel="manifest" href="site.webmanifest?v=101" />
-  <link rel="stylesheet" href="styles.css?v=108" />
+  <link rel="stylesheet" href="styles.css?v=115" />
 </head>
 <body>
   <header class="topbar">
@@ -139,6 +139,13 @@
               <span class="drop-step-num">03</span>
               <span class="drop-step-text">Printable PDF Pattern</span>
             </div>
+          </div>
+
+          <div class="drop-learn-more">
+            <a href="about.html" class="drop-guide-link">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+              <span>See everything Quiltcaster can do — full feature guide →</span>
+            </a>
           </div>
         </div>
       </div>
@@ -540,18 +547,44 @@
           </div>
 
           <div class="quilt-size-group">
-            <select id="quilt-preset-select" class="quilt-preset-select" aria-label="Standard quilt size preset">
-              <option value="custom">Custom size</option>
-              <option value="mini" data-w="16" data-h="16">Mini · 12×12 to 20×20"</option>
-              <option value="wall" data-w="30" data-h="30">Wall Hanging · 20×20 to 40×40"</option>
-              <option value="crib" data-w="36" data-h="52">Crib · 36×52"</option>
-              <option value="lap" data-w="40" data-h="50">Lap · 40×50"</option>
-              <option value="throw" data-w="50" data-h="65">Throw · 50×65"</option>
-              <option value="twin" data-w="68" data-h="86">Twin · 68×86 to 70×90"</option>
-              <option value="double" data-w="80" data-h="90">Double · 80×90 to 85×95"</option>
-              <option value="queen" data-w="90" data-h="100">Queen · 90×95 to 90×108"</option>
-              <option value="king" data-w="108" data-h="100">King · 108×95 to 110×108"</option>
-            </select>
+            <div class="quilt-preset-row">
+              <select id="quilt-preset-select" class="quilt-preset-select" aria-label="Standard quilt size preset">
+                <option value="custom">Custom size</option>
+                <option value="mini" data-w="16" data-h="16">Mini · 12×12 to 20×20"</option>
+                <option value="wall" data-w="30" data-h="30">Wall Hanging · 20×20 to 40×40"</option>
+                <option value="crib" data-w="36" data-h="52">Crib · 36×52"</option>
+                <option value="lap" data-w="40" data-h="50">Lap · 40×50"</option>
+                <option value="throw" data-w="50" data-h="65">Throw · 50×65"</option>
+                <option value="twin" data-w="68" data-h="86">Twin · 68×86 to 70×90"</option>
+                <option value="double" data-w="80" data-h="90">Double · 80×90 to 85×95"</option>
+                <option value="queen" data-w="90" data-h="100">Queen · 90×95 to 90×108"</option>
+                <option value="king" data-w="108" data-h="100">King · 108×95 to 110×108"</option>
+              </select>
+              <div class="segmented orientation-toggle" role="radiogroup" aria-label="Quilt orientation">
+                <button
+                  type="button"
+                  class="segmented-btn orientation-btn"
+                  id="orient-portrait-btn"
+                  role="radio"
+                  aria-checked="false"
+                  aria-label="Vertical (Portrait) orientation"
+                  title="Vertical (Portrait) — flip quilt taller than wide"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 9h12" opacity="0.45"/></svg>
+                </button>
+                <button
+                  type="button"
+                  class="segmented-btn orientation-btn"
+                  id="orient-landscape-btn"
+                  role="radio"
+                  aria-checked="false"
+                  aria-label="Horizontal (Landscape) orientation"
+                  title="Horizontal (Landscape) — flip quilt wider than tall"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 6v12" opacity="0.45"/></svg>
+                </button>
+              </div>
+            </div>
 
             <div class="quilt-size-inputs">
               <div class="input-with-unit">
@@ -636,6 +669,67 @@
               <p class="wof-note" id="wof-note">Yardage assumes 42" WOF + 10% buffer</p>
             </div>
           </details>
+
+          <div class="frame-options-group">
+            <label class="switch-row frame-switch-row" for="border-toggle">
+              <span class="switch-label">Border</span>
+              <input type="checkbox" id="border-toggle" class="toggle-switch" />
+            </label>
+            <div class="hst-controls frame-controls" id="border-controls" hidden>
+              <div class="frame-row">
+                <label class="frame-field" for="border-width-input">
+                  <span>Width</span>
+                  <div class="input-with-unit frame-width-box">
+                    <input
+                      type="number"
+                      id="border-width-input"
+                      min="0.5"
+                      max="30"
+                      step="0.25"
+                      value="3"
+                    />
+                    <span class="unit-suffix" data-unit-label>in</span>
+                  </div>
+                </label>
+                <div class="frame-field frame-field-grow">
+                  <span>Material</span>
+                  <div class="frame-material-row">
+                    <label class="frame-swatch-chip" id="border-swatch-chip" title="Pick custom border color">
+                      <input type="color" id="border-color-input" value="#f4efe6" aria-label="Custom border color" />
+                    </label>
+                    <select id="border-material-select" class="math-prop-select frame-material-select" aria-label="Border fabric material"></select>
+                  </div>
+                </div>
+              </div>
+              <p class="frame-yardage-note" id="border-yardage-note">4 strips @ 3 1/2" × WOF · 1/2 yd</p>
+            </div>
+
+            <label class="switch-row frame-switch-row" for="binding-toggle">
+              <span class="switch-label">Binding</span>
+              <input type="checkbox" id="binding-toggle" class="toggle-switch" />
+            </label>
+            <div class="hst-controls frame-controls" id="binding-controls" hidden>
+              <div class="frame-row">
+                <div class="frame-field">
+                  <span>Strip width</span>
+                  <div class="segmented binding-strip-segmented" role="radiogroup" aria-label="Binding cut strip width">
+                    <button type="button" class="segmented-btn" data-binding-strip="2.25" role="radio" aria-checked="false" title="2 1/4 inch double-fold binding strips (3/8 inch visible finished rim)">2 1/4"</button>
+                    <button type="button" class="segmented-btn is-active" data-binding-strip="2.5" role="radio" aria-checked="true" title="Standard 2 1/2 inch double-fold binding strips (1/2 inch visible finished rim)">2 1/2"</button>
+                  </div>
+                </div>
+                <div class="frame-field frame-field-grow">
+                  <span>Material</span>
+                  <div class="frame-material-row">
+                    <label class="frame-swatch-chip" id="binding-swatch-chip" title="Pick custom binding color">
+                      <input type="color" id="binding-color-input" value="#221f1a" aria-label="Custom binding color" />
+                    </label>
+                    <select id="binding-material-select" class="math-prop-select frame-material-select" aria-label="Binding fabric material"></select>
+                  </div>
+                </div>
+              </div>
+              <p class="frame-yardage-note" id="binding-yardage-note">6 strips @ 2 1/2" × WOF · 1/2 yd</p>
+            </div>
+          </div>
         </div>
 
         <div class="control-card">
@@ -792,6 +886,16 @@
               </button>
               <button
                 type="button"
+                class="btn btn-ghost btn-small is-toggled"
+                id="ruler-overlay-btn"
+                aria-pressed="true"
+                title="Show or hide quilting ruler working-unit grid lines (R)"
+              >
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 6H3v12h18V6Z"/><path d="M7 6v4"/><path d="M11 6v6"/><path d="M15 6v4"/><path d="M19 6v3"/></svg>
+                Ruler
+              </button>
+              <button
+                type="button"
                 class="btn btn-ghost btn-small"
                 id="thirds-overlay-btn"
                 aria-pressed="false"
@@ -850,16 +954,14 @@
         <div class="canvas-frame" id="canvas-frame">
           <div class="quilt-measure-wrap">
             <div class="ruler-top" aria-hidden="true">
-              <span class="ruler-line"></span>
+              <canvas class="ruler-ticks-canvas" id="ruler-top-canvas" aria-hidden="true"></canvas>
               <span class="ruler-badge" id="preview-ruler-width">60"</span>
-              <span class="ruler-line"></span>
             </div>
             <div class="ruler-corner" aria-hidden="true"></div>
             <canvas id="quilt-canvas"></canvas>
             <div class="ruler-side" aria-hidden="true">
-              <span class="ruler-line-v"></span>
+              <canvas class="ruler-ticks-canvas" id="ruler-side-canvas" aria-hidden="true"></canvas>
               <span class="ruler-badge" id="preview-ruler-height">45"</span>
-              <span class="ruler-line-v"></span>
             </div>
           </div>
           <div class="drop-overlay" id="drop-overlay" hidden>
@@ -870,12 +972,35 @@
           <div class="export-settings">
             <div class="export-setting-item">
               <span class="export-setting-label">Assembly</span>
-              <div class="segmented" role="radiogroup" aria-label="Assembly style" title="Row-by-row strips or 8x8 square blocks">
+              <div class="segmented" role="radiogroup" aria-label="Assembly style" title="Row-by-row strips or sub-blocks sized to your active quilting ruler">
                 <button type="button" class="segmented-btn is-active" data-assembly="rows" role="radio" aria-checked="true">Rows</button>
-                <button type="button" class="segmented-btn" data-assembly="blocks" role="radio" aria-checked="false">8×8 Blocks</button>
+                <button type="button" class="segmented-btn" id="assembly-blocks-btn" data-assembly="blocks" role="radio" aria-checked="false">3×3 Blocks</button>
               </div>
               <input type="hidden" id="assembly-mode-select" value="rows" />
               <input type="hidden" id="page-size-select" value="letter" />
+            </div>
+            <div class="export-setting-item">
+              <label class="export-setting-label" for="export-ruler-select">Ruler</label>
+              <select id="export-ruler-select" class="export-ruler-select" aria-label="Quilting ruler size for guide lines and sub-blocks" title="Choose quilting ruler size for bold guide lines and sub-block assembly">
+                <option value="none">None</option>
+                <option value="5">5" Ruler</option>
+                <option value="6.5">6½" Ruler</option>
+                <option value="9.5" selected>9½" Ruler</option>
+                <option value="15">15" Ruler</option>
+                <option value="custom">Custom…</option>
+              </select>
+              <div class="input-with-unit export-ruler-custom-box" id="ruler-custom-row" hidden>
+                <input
+                  type="number"
+                  id="ruler-size-input"
+                  min="1"
+                  max="60"
+                  step="0.25"
+                  value="9.5"
+                  aria-label="Custom quilting ruler size"
+                />
+                <span class="unit-suffix" data-unit-label>in</span>
+              </div>
             </div>
           </div>
           <div class="export-actions">
@@ -943,6 +1068,8 @@
     <span>Built on Samish Island</span>
     <span class="footer-sep" aria-hidden="true">·</span>
     <span>100% private — processed locally in your browser</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <a href="about.html" class="footer-link">Features &amp; Guide</a>
     <span class="footer-sep" aria-hidden="true">·</span>
     <a href="changelog.html" id="open-changelog-btn" class="footer-link">Changelog</a>
   </footer>
@@ -1019,6 +1146,6 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <div class="ui-tooltip" id="ui-tooltip" role="tooltip" hidden></div>
-  <script src="app.js?v=111" defer></script>
+  <script src="app.js?v=121" defer></script>
 </body>
 </html>
