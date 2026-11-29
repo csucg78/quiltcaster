@@ -2681,6 +2681,8 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
+  container-name: preview;
 }
 
 @media (min-width: 961px) and (min-height: 700px) {
@@ -2693,16 +2695,15 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 .preview-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.45rem 0.65rem;
-  padding: 0.68rem 0.95rem;
+  gap: 0.45rem 0.5rem;
+  padding: 0.62rem 0.9rem;
   border-bottom: 1px solid var(--border);
   background: #fcfaf7;
 }
 
 .preview-toolbar .btn-small {
-  padding: 0.36rem 0.6rem;
+  padding: 0.36rem 0.58rem;
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -2713,11 +2714,100 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
   padding-right: 0.48rem;
 }
 
-.preview-toolbar-group {
+.preview-toolbar-edit {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  order: 1;
+}
+
+.preview-toolbar > .toolbar-sep {
+  order: 2;
+}
+
+.preview-toolbar > .math-toolbar-group {
+  order: 3;
+}
+
+.preview-toolbar > .preview-toolbar-actions {
+  order: 4;
+}
+
+/* Container-responsive toolbar:
+   1. Below 950px panel width, switch overlay pills (Seams / Ruler / Thirds / Original) to crisp icon-only buttons so everything stays on ONE row across laptops!
+   2. Below 740px panel width (split-screen / narrow windows), intentionally form TWO balanced rows:
+      Row 1: Edit/Paint tools (left) + Overlays (right)
+      Row 2: Generate + Shuffle (full-width balanced row, zero orphan 3rd row!) */
+@container preview (max-width: 950px) {
+  .preview-toolbar-actions .overlay-btn-label {
+    display: none;
+  }
+  .preview-toolbar-actions .btn-small {
+    padding-left: 0.48rem;
+    padding-right: 0.48rem;
+    gap: 0;
+  }
+}
+
+@container preview (max-width: 760px) {
+  .preview-toolbar {
+    gap: 0.45rem 0.45rem;
+    padding: 0.6rem 0.78rem;
+  }
+  .preview-toolbar > .toolbar-sep {
+    display: none;
+  }
+  .preview-toolbar-edit {
+    order: 1;
+  }
+  .preview-toolbar > .preview-toolbar-actions {
+    order: 2;
+    margin-left: auto;
+  }
+  .preview-toolbar > .math-toolbar-group {
+    order: 3;
+    flex: 1 0 100%;
+    padding-top: 0.42rem;
+    border-top: 1px dashed var(--border);
+  }
+  .preview-toolbar > .math-toolbar-group .math-menu-trigger {
+    width: auto;
+    min-width: 175px;
+    max-width: 260px;
+  }
+}
+
+@container preview (max-width: 500px) {
+  .preview-toolbar-edit .toolbar-btn-label {
+    display: none;
+  }
+  .preview-toolbar-edit #import-image-btn {
+    padding-left: 0.48rem;
+    padding-right: 0.48rem;
+    gap: 0;
+  }
+  .preview-toolbar > .math-toolbar-group .toolbar-split-group {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .preview-toolbar > .math-toolbar-group .math-menu-trigger {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+@container preview (max-width: 440px) {
+  .preview-toolbar-edit #paint-btn-label {
+    display: none;
+  }
+  .preview-toolbar-edit #paint-toggle-btn {
+    min-width: 0;
+    padding-left: 0.48rem;
+    padding-right: 0.48rem;
+    gap: 0;
+  }
 }
 
 .toolbar-sep {

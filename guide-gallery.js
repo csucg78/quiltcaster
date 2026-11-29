@@ -16,6 +16,7 @@
     mondrian: ["#1c1b19", "#c83e2b", "#22559c", "#e6b830", "#d8d2c5", "#f8f5ee"],
     geesBend: ["#1c2838", "#8f3424", "#c96432", "#d9a23b", "#6c8c9e", "#f3eadb"],
     opArt: ["#181615", "#3b3734", "#7a736b", "#b84d2c", "#df9a4f", "#f9f6f0"],
+    stainedGlass: ["#14151c", "#b81d3a", "#1d4ed8", "#0f766e", "#d97706", "#f5d76e"],
     mapSat: ["#132b42", "#1e4460", "#234a34", "#3d6e49", "#c9b68a", "#e8dfc8"],
     mapStreet: ["#7aa6c2", "#a8cadb", "#d9cfc1", "#ebe4d8", "#c87a55", "#f7f3eb"],
     mapTopo: ["#2b5c78", "#4d8da6", "#46754c", "#7ba368", "#c8b585", "#f3ede0"],
@@ -149,6 +150,7 @@
     if (id === "mondrian") return PALETTES.mondrian;
     if (id === "gees-bend") return PALETTES.geesBend;
     if (id === "op-art") return PALETTES.opArt;
+    if (id === "stained-glass") return PALETTES.stainedGlass;
     if (id === "hst-blocks") return PALETTES.waves;
     if (["william-morris", "art-deco", "art-nouveau", "seigaiha", "moroccan-zellige", "bauhaus-grid"].includes(id)) {
       return PALETTES.heritage;
@@ -162,7 +164,7 @@
     if (["kaleidoscope", "kaleidoscope-hst", "bargello-wave", "fibonacci-spiral", "truchet", "log-cabin"].includes(id)) {
       return PALETTES.waves;
     }
-    if (["xor-mosaic", "ulam-spiral", "cellular-rule90", "hilbert"].includes(id)) {
+    if (["xor-mosaic", "ulam-spiral", "cellular-rule90", "game-of-life", "hilbert"].includes(id)) {
       return PALETTES.algo;
     }
     return PALETTES.heirloom;
@@ -246,6 +248,36 @@
           caGrid[r][c] = (90 >> ((l << 2) | (m << 1) | rt)) & 1;
         }
       }
+    }
+
+    let lifeHeat = null;
+    if (id === "game-of-life") {
+      let cur = new Uint8Array(N * N);
+      let nxt = new Uint8Array(N * N);
+      lifeHeat = new Float32Array(N * N);
+      // Iconic symmetric Pulsar / R-pentomino medallion seed that stays vibrant on 16x16
+      const pts = [
+        [2, 4], [2, 5], [2, 6], [4, 2], [5, 2], [6, 2],
+        [4, 7], [5, 7], [6, 7], [7, 4], [7, 5], [7, 6],
+        [5, 5], [6, 5], [5, 6],
+      ];
+      pts.forEach(([x, y]) => {
+        cur[y * N + x] = cur[y * N + (N - 1 - x)] = cur[(N - 1 - y) * N + x] = cur[(N - 1 - y) * N + (N - 1 - x)] = 1;
+      });
+      for (let g = 0; g < 12; g++) {
+        for (let y = 0; y < N; y++) {
+          const yU = ((y - 1 + N) % N) * N, yM = y * N, yD = ((y + 1) % N) * N;
+          for (let x = 0; x < N; x++) {
+            const xL = (x - 1 + N) % N, xR = (x + 1) % N;
+            const nb = cur[yU + xL] + cur[yU + x] + cur[yU + xR] + cur[yM + xL] + cur[yM + xR] + cur[yD + xL] + cur[yD + x] + cur[yD + xR];
+            const alive = cur[yM + x] ? (nb === 2 || nb === 3 ? 1 : 0) : (nb === 3 ? 1 : 0);
+            nxt[yM + x] = alive;
+            lifeHeat[yM + x] = alive ? Math.min(1, lifeHeat[yM + x] * 0.8 + 0.42) : lifeHeat[yM + x] * 0.88;
+          }
+        }
+        const t = cur; cur = nxt; nxt = t;
+      }
+      for (let i = 0; i < N * N; i++) if (cur[i]) lifeHeat[i] = Math.max(lifeHeat[i], 0.92);
     }
 
     let turingObj = null;
@@ -455,6 +487,25 @@
             st === 1 ? Math.hypot(lx - 0.5, ly - 0.5) <= 0.42 :
             st === 2 ? lx + ly < 1.0 : Math.abs(lx - 0.5) < 0.28 && Math.abs(ly - 0.5) < 0.28;
           cell = { t: 0, a: inShape ? cA : cB, b: -1 };
+        } else if (id === "stained-glass") {
+          // Cathedral Rose Window: obsidian lead (index 0) framing jewel-toned radial panes
+          const dx = (nx - 0.5) * 2;
+          const dy = (ny - 0.5) * 2;
+          const rad = Math.hypot(dx, dy);
+          const th = Math.atan2(dy, dx);
+          const spoke = Math.floor((((th + Math.PI) / (Math.PI * 2)) * 8));
+          const sector = (Math.PI * 2) / 8;
+          const localA = Math.abs(((((th + Math.PI) % sector) + sector) % sector) / sector - 0.5) * 2;
+          const isLead =
+            rad > 0.92 ||
+            Math.abs(rad - 0.9) < 0.08 ||
+            Math.abs(rad - 0.54) < 0.07 ||
+            Math.abs(rad - 0.24) < 0.065 ||
+            (rad > 0.24 && (1 - localA) * (sector * 0.5) * rad < 0.055);
+          if (isLead) cell = { t: 0, a: 0, b: -1 };
+          else if (rad < 0.24) cell = { t: 0, a: 5, b: -1 };
+          else if (rad < 0.54) cell = { t: 0, a: 1 + (spoke % 4), b: -1 };
+          else cell = { t: 0, a: 1 + ((spoke + 2) % 4), b: -1 };
         } else if (id === "mondrian") {
           // Crisp De Stijl black sashing + primary color blocks + warm white fields
           const isSash = c === 5 || c === 11 || (c < 11 && r === 6) || (c >= 5 && r === 11) || (c < 5 && r === 12);
@@ -490,32 +541,36 @@
           const chk = (Math.floor((ux + 2) * 3.5) + Math.floor((uy + 2) * 3.5)) & 1;
           cell = { t: 0, a: rad < 0.8 ? (chk ? 5 : 3) : chk ? 4 : 0, b: -1 };
         } else if (id === "hst-blocks") {
-          // Traditional 4x4 Storm at Sea native HST block (2x2 tiles on 16x16!)
-          const mc = c % 4;
-          const mr = r % 4;
+          // Authentic 1:2 Storm at Sea (Large Economy Square-in-a-Square + Small Square-in-a-Square + 1:2 Diamond-in-a-Rectangle)
           const dark = lumOrder[0];
           const acc = lumOrder[2];
           const mid = lumOrder[K - 2];
           const bg = lumOrder[K - 1];
-          if (mc >= 1 && mc <= 2 && mr >= 1 && mr <= 2) {
-            if (mc === 1 && mr === 1) cell = { t: 1, a: mid, b: acc };
-            else if (mc === 2 && mr === 1) cell = { t: 2, a: acc, b: mid };
-            else if (mc === 1 && mr === 2) cell = { t: 2, a: mid, b: acc };
-            else cell = { t: 1, a: acc, b: mid };
-          } else if ((mc === 0 || mc === 3) && (mr === 0 || mr === 3)) {
-            if (mc === 0 && mr === 0) cell = { t: 1, a: dark, b: bg };
-            else if (mc === 3 && mr === 0) cell = { t: 2, a: bg, b: dark };
-            else if (mc === 0 && mr === 3) cell = { t: 2, a: dark, b: bg };
-            else cell = { t: 1, a: bg, b: dark };
-          } else if (mr === 0) {
-            cell = mc === 1 ? { t: 1, a: bg, b: dark } : { t: 2, a: dark, b: bg };
-          } else if (mr === 3) {
-            cell = mc === 1 ? { t: 2, a: bg, b: dark } : { t: 1, a: dark, b: bg };
-          } else if (mc === 0) {
-            cell = mr === 1 ? { t: 1, a: bg, b: dark } : { t: 2, a: bg, b: dark };
-          } else {
-            cell = mr === 1 ? { t: 2, a: dark, b: bg } : { t: 1, a: dark, b: bg };
-          }
+          const evalSas = (sx, sy) => {
+            const u = (((sx * 1.5) % 1) + 1) % 1 * 3.0;
+            const v = (((sy * 1.5) % 1) + 1) % 1 * 3.0;
+            if (u < 2 && v < 2) {
+              const dDia = Math.abs(u - 1) + Math.abs(v - 1);
+              const dSq = Math.max(Math.abs(u - 1), Math.abs(v - 1));
+              return dDia > 1 ? bg : dSq <= 0.5 ? (dDia <= 0.5 ? acc : mid) : dark;
+            }
+            if (u >= 2 && v >= 2) {
+              const dDia = Math.abs(u - 2.5) + Math.abs(v - 2.5);
+              return dDia > 0.5 ? bg : Math.max(Math.abs(u - 2.5), Math.abs(v - 2.5)) <= 0.25 ? acc : dark;
+            }
+            if (u < 2 && v >= 2) return Math.abs(u - 1) + Math.abs(v - 2.5) * 2 <= 1 ? dark : bg;
+            return Math.abs(u - 2.5) * 2 + Math.abs(v - 1) <= 1 ? dark : bg;
+          };
+          const h = 0.25 / N;
+          const cTL = evalSas(nx - h, ny - h);
+          const cTR = evalSas(nx + h, ny - h);
+          const cBL = evalSas(nx - h, ny + h);
+          const cBR = evalSas(nx + h, ny + h);
+          if (cTL === cTR && cTL === cBL && cTL === cBR) cell = { t: 0, a: cTL, b: -1 };
+          else if (cTL === cBL && cTR === cBR) cell = { t: 1, a: cTL, b: cBR };
+          else if (cTL === cTR && cBL === cBR) cell = { t: 2, a: cBL, b: cTR };
+          else if (cTL !== cBR && cTR === cBL) cell = { t: 1, a: cTL, b: cBR };
+          else cell = { t: 2, a: cBL, b: cTR };
         } else if (id === "orchid-macro") {
           const x = (nx - 0.5) * 2.0;
           const y = (ny - 0.52) * 2.0;
@@ -758,6 +813,8 @@
           const cc = (c + Math.floor(N / 2)) % (N * 2);
           const alive = caGrid[r][cc] === 1;
           cell = { t: 0, a: alive ? lumOrder[Math.floor((r / N) * (K - 1))] : lumOrder[K - 1], b: -1 };
+        } else if (id === "game-of-life") {
+          cell = { t: 0, a: pickGrad(lifeHeat ? lifeHeat[r * N + c] : 0), b: -1 };
         } else if (id === "hilbert") {
           const d = hilbertXy2d(N, c, r);
           cell = { t: 0, a: pickGrad((d / (N * N - 1)) % 1), b: -1 };

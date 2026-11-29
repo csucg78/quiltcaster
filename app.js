@@ -9438,6 +9438,25 @@
         { key: "seed", label: "Composition", type: "range", min: 1, max: 20, step: 1, def: 5, fmt: (v) => `#${v}` },
       ],
     },
+    "stained-glass": {
+      label: "Cathedral Stained Glass",
+      params: [
+        {
+          key: "style",
+          label: "Window style",
+          type: "select",
+          def: "rose",
+          options: [
+            { value: "rose", label: "Rose Window" },
+            { value: "lancet", label: "Gothic Lancet Arches" },
+            { value: "tracery", label: "Quatrefoil & Quarries" },
+          ],
+        },
+        { key: "petals", label: "Petals / bays", type: "range", min: 6, max: 16, step: 2, def: 12, fmt: (v) => `${v}` },
+        { key: "rings", label: "Tracery tiers", type: "range", min: 2, max: 5, step: 1, def: 3, fmt: (v) => `${v}` },
+        { key: "lead", label: "Lead width", type: "range", min: 0.6, max: 1.8, step: 0.2, def: 1.0, fmt: (v) => `${v.toFixed(1)}×` },
+      ],
+    },
     "orchid-macro": {
       label: "Orchid Macro Close-Up",
       params: [
@@ -9820,6 +9839,36 @@
         },
       ],
     },
+    "game-of-life": {
+      label: "Game of Life / Heat-Map",
+      params: [
+        {
+          key: "rule",
+          label: "Automaton rule",
+          type: "select",
+          def: "life",
+          options: [
+            { value: "life", label: "Conway's Game of Life (B3/S23)" },
+            { value: "langton", label: "Langton's Ant Trails" },
+            { value: "highlife", label: "HighLife Replicator (B36/S23)" },
+            { value: "day-night", label: "Day & Night Batik" },
+          ],
+        },
+        { key: "steps", label: "Generations", type: "range", min: 5, max: 120, step: 5, def: 35, fmt: (v) => `${v}` },
+        {
+          key: "symmetry",
+          label: "Symmetry",
+          type: "select",
+          def: "quad",
+          options: [
+            { value: "quad", label: "4-Way Medallion" },
+            { value: "octal", label: "8-Way Kaleidoscope" },
+            { value: "none", label: "Organic Freeform" },
+          ],
+        },
+        { key: "seed", label: "Seed pattern", type: "range", min: 1, max: 24, step: 1, def: 7, fmt: (v) => `#${v}` },
+      ],
+    },
     hilbert: {
       label: "Hilbert Space-Filling Curve",
       params: [
@@ -10003,7 +10052,7 @@
     },
     {
       label: "Heritage & Decorative",
-      items: ["william-morris", "art-deco", "art-nouveau", "seigaiha", "moroccan-zellige", "bauhaus-grid"],
+      items: ["william-morris", "art-deco", "art-nouveau", "seigaiha", "moroccan-zellige", "bauhaus-grid", "stained-glass"],
     },
     {
       label: "Art Movements & Op Art",
@@ -10027,7 +10076,7 @@
     },
     {
       label: "Algorithmic & Primes",
-      items: ["xor-mosaic", "ulam-spiral", "cellular-rule90", "hilbert"],
+      items: ["xor-mosaic", "ulam-spiral", "cellular-rule90", "game-of-life", "hilbert"],
     },
   ];
 
@@ -10051,6 +10100,7 @@
     seigaiha: "Traditional Japanese overlapping ocean-wave scales symbolizing calm and good fortune.",
     "moroccan-zellige": "Interlocking Islamic geometric star-and-cross mosaic tilework.",
     "bauhaus-grid": "Modernist geometric composition of quarter-circles, diagonals, and color blocks.",
+    "stained-glass": "Cathedral rose windows, Gothic lancet arches, and quatrefoils with your darkest fabric acting as crisp lead framing jewel-toned panes.",
     mondrian: "Recursive asymmetric De Stijl rectangle subdivisions with crisp dark sashing and balanced color weights.",
     "gees-bend": "Hand-improvised wonky housetops, off-kilter strip blocks, and freeform color fields inspired by Gee's Bend quiltmakers.",
     "op-art": "1960s optical illusions — Vasarely 3D bulging spheres, Bridget Riley folded squares, blaze vortices, and wave ribbons.",
@@ -10081,6 +10131,7 @@
     "xor-mosaic": "Retro tapestry weave generated from bitwise XOR coordinates modulo a prime.",
     "ulam-spiral": "Integer spiral highlighting prime numbers, which align along striking diagonal lines.",
     "cellular-rule90": "1D Wolfram cellular automaton evolving row by row into lace, chaos, or diamond weaves.",
+    "game-of-life": "Symmetric Conway's Game of Life, HighLife, Day & Night, or Langton's Ant stepped N generations forward, colored by cell age and activity heat.",
     hilbert: "A single continuous space-filling Hilbert curve snaking through every square without crossing.",
   };
 
@@ -11034,6 +11085,174 @@
       }
     }
 
+    // Deterministic 2D hash helper shared by automata, noise, and procedural generators
+    const hash2 = (ix, iy, seedVal) => {
+      let h = (ix * 374761393 + iy * 668265263 + seedVal * 1442695041) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+
+    // Precompute 2D Game of Life / Langton's Ant heat-map cellular automaton
+    let lifeHeatGrid = null;
+    let lifeW = 0;
+    let lifeH = 0;
+    if (patternId === "game-of-life") {
+      const ruleType = String(getMathParam(patternId, "rule") || "life");
+      const genSteps = Math.max(5, Math.min(120, Math.round(Number(getMathParam(patternId, "steps")) || 35)));
+      const symMode = String(getMathParam(patternId, "symmetry") || "quad");
+      const lSeed = Math.round(Number(getMathParam(patternId, "seed")) || 7);
+
+      lifeW = Math.max(16, Math.min(84, cols));
+      lifeH = Math.max(16, Math.min(84, rows));
+      const totalCells = lifeW * lifeH;
+      lifeHeatGrid = new Float32Array(totalCells);
+
+      if (ruleType === "langton") {
+        // Langton's Ant (single ant or 4-ant symmetric medallion) colored by visit activity heat-map
+        const board = new Uint8Array(totalCells);
+        const visits = new Float32Array(totalCells);
+        const dirs = [
+          [0, -1],
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+        ];
+        const cx = Math.floor(lifeW / 2);
+        const cy = Math.floor(lifeH / 2);
+        const offset = 1 + (lSeed % Math.max(2, Math.floor(Math.min(lifeW, lifeH) / 7)));
+        const ants =
+          symMode === "none"
+            ? [{ x: cx, y: cy, d: lSeed % 4 }]
+            : [
+                { x: (cx - offset + lifeW) % lifeW, y: (cy - offset + lifeH) % lifeH, d: 0 },
+                { x: (cx + offset) % lifeW, y: (cy - offset + lifeH) % lifeH, d: 1 },
+                { x: (cx + offset) % lifeW, y: (cy + offset) % lifeH, d: 2 },
+                { x: (cx - offset + lifeW) % lifeW, y: (cy + offset) % lifeH, d: 3 },
+              ];
+        const totalTicks = genSteps * (symMode === "none" ? 65 : 32);
+        for (let t = 0; t < totalTicks; t++) {
+          for (let a = 0; a < ants.length; a++) {
+            const ant = ants[a];
+            const idx = ant.y * lifeW + ant.x;
+            const cur = board[idx];
+            ant.d = cur === 0 ? (ant.d + 1) & 3 : (ant.d + 3) & 3;
+            board[idx] = cur ^ 1;
+            visits[idx] += 1;
+            ant.x = (ant.x + dirs[ant.d][0] + lifeW) % lifeW;
+            ant.y = (ant.y + dirs[ant.d][1] + lifeH) % lifeH;
+          }
+        }
+        let maxV = 1;
+        for (let i = 0; i < totalCells; i++) if (visits[i] > maxV) maxV = visits[i];
+        const logMax = Math.log1p(maxV);
+        for (let i = 0; i < totalCells; i++) {
+          lifeHeatGrid[i] = visits[i] > 0 ? 0.14 + 0.86 * (Math.log1p(visits[i]) / logMax) : 0;
+        }
+        if (symMode === "octal") {
+          const symCopy = new Float32Array(lifeHeatGrid);
+          for (let y = 0; y < lifeH; y++) {
+            for (let x = 0; x < lifeW; x++) {
+              const mx = lifeW - 1 - x;
+              const my = lifeH - 1 - y;
+              const sx = Math.min(lifeW - 1, Math.round((y / Math.max(1, lifeH - 1)) * (lifeW - 1)));
+              const sy = Math.min(lifeH - 1, Math.round((x / Math.max(1, lifeW - 1)) * (lifeH - 1)));
+              lifeHeatGrid[y * lifeW + x] = Math.max(
+                symCopy[y * lifeW + x],
+                symCopy[y * lifeW + mx],
+                symCopy[my * lifeW + x],
+                symCopy[my * lifeW + mx],
+                symCopy[sy * lifeW + sx]
+              );
+            }
+          }
+        }
+      } else {
+        // 2D Life-like Automata (Conway B3/S23, HighLife B36/S23, Day & Night B3678/S34678)
+        let cur = new Uint8Array(totalCells);
+        let next = new Uint8Array(totalCells);
+        const age = new Uint16Array(totalCells);
+        const halfW = Math.ceil(lifeW / 2);
+        const halfH = Math.ceil(lifeH / 2);
+        const density = ruleType === "day-night" ? 0.48 : 0.36;
+
+        const setSym = (x, y, val) => {
+          if (x < 0 || x >= lifeW || y < 0 || y >= lifeH) return;
+          cur[y * lifeW + x] = val;
+          if (symMode === "quad" || symMode === "octal") {
+            const mx = lifeW - 1 - x;
+            const my = lifeH - 1 - y;
+            cur[y * lifeW + mx] = val;
+            cur[my * lifeW + x] = val;
+            cur[my * lifeW + mx] = val;
+            if (symMode === "octal") {
+              const sx = Math.min(lifeW - 1, Math.round((y / Math.max(1, lifeH - 1)) * (lifeW - 1)));
+              const sy = Math.min(lifeH - 1, Math.round((x / Math.max(1, lifeW - 1)) * (lifeH - 1)));
+              cur[sy * lifeW + sx] = val;
+              cur[sy * lifeW + (lifeW - 1 - sx)] = val;
+              cur[(lifeH - 1 - sy) * lifeW + sx] = val;
+              cur[(lifeH - 1 - sy) * lifeW + (lifeW - 1 - sx)] = val;
+            }
+          }
+        };
+
+        const xMax = symMode === "none" ? lifeW : halfW;
+        const yMax = symMode === "none" ? lifeH : halfH;
+        for (let y = 0; y < yMax; y++) {
+          for (let x = 0; x < xMax; x++) {
+            const nx0 = (x + 0.5) / lifeW - 0.5;
+            const ny0 = (y + 0.5) / lifeH - 0.5;
+            const inCore = symMode === "none" ? Math.hypot(nx0, ny0) < 0.44 : Math.max(Math.abs(nx0), Math.abs(ny0)) < 0.36;
+            if (inCore && hash2(x * 3 + 7, y * 5 + 11, lSeed * 19 + 3) < density) {
+              setSym(x, y, 1);
+            }
+          }
+        }
+        for (let i = 0; i < totalCells; i++) {
+          if (cur[i]) {
+            lifeHeatGrid[i] = 0.4;
+            age[i] = 1;
+          }
+        }
+
+        const bornMask = ruleType === "highlife" ? (1 << 3) | (1 << 6) : ruleType === "day-night" ? (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) : 1 << 3;
+        const survMask = ruleType === "day-night" ? (1 << 3) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 8) : (1 << 2) | (1 << 3);
+
+        for (let g = 0; g < genSteps; g++) {
+          for (let y = 0; y < lifeH; y++) {
+            const yUp = ((y - 1 + lifeH) % lifeH) * lifeW;
+            const yMid = y * lifeW;
+            const yDn = ((y + 1) % lifeH) * lifeW;
+            for (let x = 0; x < lifeW; x++) {
+              const xL = (x - 1 + lifeW) % lifeW;
+              const xR = (x + 1) % lifeW;
+              const nb =
+                cur[yUp + xL] + cur[yUp + x] + cur[yUp + xR] +
+                cur[yMid + xL] + cur[yMid + xR] +
+                cur[yDn + xL] + cur[yDn + x] + cur[yDn + xR];
+              const idx = yMid + x;
+              const alive = cur[idx] ? ((survMask >> nb) & 1) : ((bornMask >> nb) & 1);
+              next[idx] = alive;
+              if (alive) {
+                age[idx] = Math.min(255, age[idx] + 1);
+                lifeHeatGrid[idx] = Math.min(1.0, lifeHeatGrid[idx] * 0.85 + 0.34);
+              } else {
+                age[idx] = 0;
+                lifeHeatGrid[idx] *= 0.91;
+              }
+            }
+          }
+          const tmp = cur;
+          cur = next;
+          next = tmp;
+        }
+        for (let i = 0; i < totalCells; i++) {
+          if (cur[i]) {
+            lifeHeatGrid[i] = Math.max(lifeHeatGrid[i], 0.72 + Math.min(0.28, age[i] * 0.04));
+          }
+        }
+      }
+    }
+
     // Precompute Turing Reaction-Diffusion grid if needed
     let turingData = null;
     let turingW = 0;
@@ -11157,11 +11376,6 @@
     while (hilbertN < Math.max(cols, rows)) hilbertN <<= 1;
 
     // Smooth 2D value-noise helper for Topographic Contour Map
-    const hash2 = (ix, iy, seedVal) => {
-      let h = (ix * 374761393 + iy * 668265263 + seedVal * 1442695041) | 0;
-      h = Math.imul(h ^ (h >>> 13), 1274126177);
-      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-    };
     const smoothNoise2D = (px, py, seedVal) => {
       const ix = Math.floor(px);
       const iy = Math.floor(py);
@@ -12586,6 +12800,173 @@
           inShape = Math.hypot(lx - 0.5, ly - 0.5) <= 0.42;
         }
         state.manualCells.set(key, { t: 0, a: inShape ? cA : cB, b: -1 });
+      } else if (patternId === "stained-glass") {
+        // Cathedral Stained Glass / Rose Window: darkest swatch = wrought-iron/lead cames framing jewel-toned glass
+        const sgStyle = String(getMathParam(patternId, "style") || "rose");
+        const petals = Math.max(6, Math.min(16, Math.round(Number(getMathParam(patternId, "petals")) || 12)));
+        const tiers = Math.max(2, Math.min(5, Math.round(Number(getMathParam(patternId, "rings")) || 3)));
+        const leadMul = clampNumber(Number(getMathParam(patternId, "lead")), 0.5, 2.0, 1.0);
+
+        const leadIdx = lumOrder[0];
+        const jewelPool = K >= 2 ? lumOrder.slice(1) : [lumOrder[0]];
+        const pickJewel = (idx) => jewelPool[((Math.floor(idx) % jewelPool.length) + jewelPool.length) % jewelPool.length];
+        // Scale lead width cleanly so dark cames stay crisp 1-cell lines without swallowing jewel panes
+        const minGrid = Math.max(8, Math.min(cols, rows));
+        const leadW = Math.max(0.014, (0.76 / minGrid) * leadMul);
+
+        let isLead = false;
+        let paneIdx = pickJewel(0);
+
+        if (sgStyle === "lancet") {
+          // Gothic Cathedral Lancet Arches with diamond quarry glass & upper trefoil rose crowns
+          const bays = Math.max(2, Math.min(5, Math.round(petals / 3.2)));
+          const gx = ((nx * bays) % 1 + 1) % 1;
+          const bayId = Math.floor(nx * bays);
+          const lx = (gx - 0.5) * 2; // -1..1 inside lancet bay
+          const archSpringY = 0.36;
+          // Pointed Gothic arch curve: two circular arcs centered at (±0.5, archSpringY) with radius 1.5
+          const archCenterDist = Math.hypot(Math.abs(lx) + 0.45, (ny - archSpringY) * 1.45);
+          const archLimit = 1.42;
+          const inArch = ny >= archSpringY ? Math.abs(lx) <= 0.96 : archCenterDist <= archLimit;
+
+          // Outer mullion frame & pointed arch tracery
+          const onOuterMullion = Math.abs(Math.abs(lx) - 0.96) < leadW * 1.8 && ny >= archSpringY;
+          const onArchRim = ny < archSpringY && Math.abs(archCenterDist - archLimit) < leadW * 2.1;
+
+          if (!inArch && !onArchRim) {
+            // Spandrel stone / upper oculus rose tucked above the pointed lancet peaks
+            const spX = Math.abs(lx);
+            const spD = Math.hypot(spX - 0.95, (ny - 0.14) * 1.4);
+            if (spD < 0.24) {
+              isLead = Math.abs(spD - 0.21) < leadW * 1.6;
+              paneIdx = pickJewel(jewelPool.length - 1);
+            } else {
+              isLead = true;
+            }
+          } else if (onOuterMullion || onArchRim) {
+            isLead = true;
+          } else {
+            // Inside the lancet window: glowing rose crown at top, diamond quarries + horizontal medallions below
+            const crownD = Math.hypot(lx, (ny - 0.27) * 1.65);
+            if (ny < 0.42 && crownD <= 0.46) {
+              const cAng = Math.atan2((ny - 0.27) * 1.65, lx);
+              const cSector = (Math.PI * 2) / 6;
+              const cEdge = Math.min(((cAng % cSector) + cSector) % cSector, cSector - (((cAng % cSector) + cSector) % cSector));
+              isLead = Math.abs(crownD - 0.44) < leadW * 1.7 || Math.abs(crownD - 0.18) < leadW * 1.5 || (crownD > 0.18 && cEdge * crownD < leadW * 1.1);
+              const spokeId = Math.floor((((cAng + Math.PI) / (Math.PI * 2)) * 6));
+              paneIdx = crownD < 0.18 ? pickJewel(jewelPool.length - 1) : pickJewel(spokeId + bayId);
+            } else {
+              // Diamond quarry lead lattice + horizontal tier bars
+              const qScale = tiers * 1.6;
+              const u = (lx * 0.5 + ny) * qScale;
+              const v = (lx * 0.5 - ny) * qScale;
+              const fu = Math.abs(((u % 1) + 1) % 1 - 0.5);
+              const fv = Math.abs(((v % 1) + 1) % 1 - 0.5);
+              const qEdge = Math.min(0.5 - fu, 0.5 - fv);
+              const tierBar = Math.abs((((ny - archSpringY) * tiers) % 1 + 1) % 1 - 0.5) > 0.465;
+              isLead = qEdge < leadW * qScale * 0.72 || tierBar;
+              const qId = Math.floor(u) + Math.floor(v) * 2 + bayId;
+              const isBorderStripe = Math.abs(lx) > 0.72;
+              paneIdx = isBorderStripe ? pickJewel(bayId + tiers) : pickJewel(qId);
+            }
+          }
+        } else if (sgStyle === "tracery") {
+          // Repeating Gothic Quatrefoil Medallions over Diamond Quarry Stained Glass
+          const reps = Math.max(1, Math.min(4, Math.round(petals / 4)));
+          const gx = (((nx * reps) % 1) + 1) % 1;
+          const gy = (((ny * reps) % 1) + 1) % 1;
+          const bx = Math.floor(nx * reps);
+          const by = Math.floor(ny * reps);
+          const lx = (gx - 0.5) * 2;
+          const ly = (gy - 0.5) * 2;
+          // 4-lobed quatrefoil signed distance (union of 4 circles at (±0.42, 0) and (0, ±0.42))
+          const dLobe = Math.min(
+            Math.hypot(lx - 0.38, ly) - 0.42,
+            Math.hypot(lx + 0.38, ly) - 0.42,
+            Math.hypot(lx, ly - 0.38) - 0.42,
+            Math.hypot(lx, ly + 0.38) - 0.42
+          );
+          const dCenter = Math.hypot(lx, ly);
+          const qLead = leadW * reps * 1.45;
+          if (Math.abs(dLobe) < qLead || Math.abs(dCenter - 0.24) < qLead * 0.9) {
+            isLead = true;
+          } else if (dCenter < 0.24) {
+            paneIdx = pickJewel(jewelPool.length - 1);
+          } else if (dLobe < 0) {
+            // Inside the 4 clover petals
+            const lobeId = Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? 0 : 2) : (ly > 0 ? 1 : 3);
+            if (Math.abs(Math.abs(lx) - Math.abs(ly)) < qLead * 0.9) isLead = true;
+            paneIdx = pickJewel(lobeId + bx + by);
+          } else {
+            // Diamond quarry field framing the quatrefoils
+            const u = (lx + ly) * tiers * 0.5;
+            const v = (lx - ly) * tiers * 0.5;
+            const fu = Math.abs(((u % 1) + 1) % 1 - 0.5);
+            const fv = Math.abs(((v % 1) + 1) % 1 - 0.5);
+            isLead = Math.min(0.5 - fu, 0.5 - fv) < qLead * tiers * 0.24;
+            paneIdx = pickJewel(Math.floor(u) + Math.floor(v) + bx + by + 1);
+          }
+        } else {
+          // Default "rose": Iconic Gothic Cathedral Rose Window (Notre-Dame / Chartres radial tracery)
+          const dx = (nx - 0.5) * 2;
+          const dy = (ny - 0.5) * 2;
+          const rad = Math.hypot(dx, dy);
+          const theta = Math.atan2(dy, dx);
+          const outerR = 0.92;
+          const oculusR = 0.22;
+
+          if (rad > outerR + leadW * 1.5) {
+            // Gothic corner spandrels: dark stone lead with glowing corner mini-rosettes
+            const cDx = Math.abs(dx) - 0.78;
+            const cDy = Math.abs(dy) - 0.78;
+            const spR = Math.hypot(cDx, cDy);
+            if (spR < 0.16) {
+              isLead = Math.abs(spR - 0.13) < leadW * 1.3;
+              paneIdx = pickJewel(jewelPool.length - 1);
+            } else {
+              isLead = true;
+            }
+          } else if (Math.abs(rad - outerR) <= leadW * 1.5 || Math.abs(rad - oculusR) <= leadW * 1.35) {
+            isLead = true;
+          } else if (rad < oculusR) {
+            // Central luminous oculus rosette
+            const innerSpoke = Math.floor(((theta + Math.PI) / (Math.PI * 2)) * 6);
+            isLead = rad < 0.065 && K >= 3 ? false : Math.abs(rad - 0.08) < leadW * 0.85;
+            paneIdx = rad < 0.08 ? pickJewel(jewelPool.length - 1) : pickJewel(innerSpoke + Math.floor(jewelPool.length / 2));
+          } else {
+            // Concentric Gothic tracery tiers with pointed trefoil petal arches
+            const ringSpan = (outerR - oculusR) / tiers;
+            const relR = rad - oculusR;
+            const ringIdx = Math.min(tiers - 1, Math.floor(relR / ringSpan));
+            const localR = (relR - ringIdx * ringSpan) / ringSpan; // 0..1 inside tier
+
+            // Outer tiers double petal count like Chartres & Notre-Dame rose windows!
+            const ringPetals = ringIdx >= 1 && tiers >= 3 ? petals : Math.max(6, Math.round(petals / 2) * 2);
+            const sector = (Math.PI * 2) / ringPetals;
+            const normA = ((theta + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const spokeIdx = Math.floor(normA / sector);
+            const localA = (normA - spokeIdx * sector) / sector; // 0..1 inside petal wedge
+            const centeredA = Math.abs(localA - 0.5) * 2; // 0 at petal center, 1 at spoke rib
+
+            // Pointed Gothic petal arch near the outer edge of each tier
+            const archR = 1.0 - 0.22 * Math.pow(centeredA, 1.7);
+            const arcDistToRib = (1 - centeredA) * (sector * 0.5) * rad;
+            const onSpokeRib = arcDistToRib < leadW * 0.72;
+            const onRingArc = Math.abs(localR - archR) * ringSpan < leadW * 0.85 || (ringIdx > 0 && localR * ringSpan < leadW * 0.65);
+
+            if (onSpokeRib || onRingArc) {
+              isLead = true;
+            } else {
+              // Luminous jewel-toned pane rhythm: alternating ruby/cobalt/amber/emerald across spokes & tiers
+              const isArchTip = localR > archR;
+              paneIdx = isArchTip
+                ? pickJewel(jewelPool.length - 1)
+                : pickJewel(spokeIdx + ringIdx * 2 + (centeredA < 0.35 && localR > 0.35 && localR < 0.72 ? 1 : 0));
+            }
+          }
+        }
+
+        state.manualCells.set(key, { t: 0, a: isLead ? leadIdx : paneIdx, b: -1 });
       } else if (patternId === "mondrian") {
         const mx = (((Math.floor((nx + 0.5) * cols) % mondW) + mondW) % mondW);
         const my = (((Math.floor((ny + 0.5) * rows) % mondH) + mondH) % mondH);
@@ -12863,40 +13244,101 @@
             outCell = { t: 0, a: lightBg, b: -1 };
           }
         } else {
-          // Default "storm-at-sea": Traditional 4x4 Storm at Sea Diamond-in-Square + Sawtooth Wave Illusion!
-          const tileCells = Math.max(4, rep * 4);
-          const gx = Math.floor(((nx % 1 + 1) % 1) * tileCells);
-          const gy = Math.floor(((ny % 1 + 1) % 1) * tileCells);
-          const bx = Math.floor(gx / 4);
-          const by = Math.floor(gy / 4);
-          const mc = gx % 4;
-          const mr = gy % 4;
-          const { darkFg, accentFg, lightBg, midLight } = pickBlockPair(bx % rep, by % rep);
+          // Default "storm-at-sea": Authentic traditional 1:2 Storm at Sea (Uneven 9-Patch:
+          // Large 2×2 Economy Square-in-a-Square + Small 1×1 Square-in-a-Square + 2×1 & 1×2 Diamond-in-a-Rectangle wave bars)
+          const halfDx = 0.5 / (Math.max(1, cols) * tScale);
+          const halfDy = 0.5 / (Math.max(1, rows) * tScale);
+          const evalStormAtSea = (sx, sy) => {
+            // Center the 1:2 uneven 9-patch cleanly so Large & Small squares frame the quilt symmetrically
+            const tx = sx * rep + 1 / 6;
+            const ty = sy * rep + 1 / 6;
+            const bx = Math.floor(tx);
+            const by = Math.floor(ty);
+            const u = (((tx % 1) + 1) % 1) * 3.0; // [0..3): [0..2) large unit, [2..3) small unit (exact 2:1 ratio)
+            const v = (((ty % 1) + 1) % 1) * 3.0;
+            // Compute color flow from each individual sub-unit's own center for true 4-way quilt symmetry
+            const subCx = bx + (u < 2.0 ? 1 / 3 : 5 / 6) - 1 / 6;
+            const subCy = by + (v < 2.0 ? 1 / 3 : 5 / 6) - 1 / 6;
+            const { darkFg, accentFg, lightBg, midLight } = pickBlockPair(
+              Math.max(0, Math.min(rep - 1, Math.floor(subCx))),
+              Math.max(0, Math.min(rep - 1, Math.floor(subCy)))
+            );
+            if (u < 2.0 && v < 2.0) {
+              // 2×2 Large Square-in-a-Square (Economy Block)
+              const dDia = Math.abs(u - 1.0) + Math.abs(v - 1.0);
+              const dSq = Math.max(Math.abs(u - 1.0), Math.abs(v - 1.0));
+              if (dDia > 1.0) return lightBg;
+              if (dSq <= 0.5) return dDia <= 0.5 ? accentFg : midLight;
+              return darkFg;
+            }
+            if (u >= 2.0 && v >= 2.0) {
+              // 1×1 Small Square-in-a-Square corner junction
+              const dDia = Math.abs(u - 2.5) + Math.abs(v - 2.5);
+              const dSq = Math.max(Math.abs(u - 2.5), Math.abs(v - 2.5));
+              if (dDia > 0.5) return lightBg;
+              if (dSq <= 0.25) return accentFg;
+              return darkFg;
+            }
+            if (u < 2.0 && v >= 2.0) {
+              // 2×1 Horizontal Diamond-in-a-Rectangle (26.57° wave illusion bar!)
+              return Math.abs(u - 1.0) + Math.abs(v - 2.5) * 2.0 <= 1.0 ? darkFg : lightBg;
+            }
+            // 1×2 Vertical Diamond-in-a-Rectangle (63.43° wave illusion bar!)
+            return Math.abs(u - 2.5) * 2.0 + Math.abs(v - 1.0) <= 1.0 ? darkFg : lightBg;
+          };
 
-          // Center 2x2 (mc in 1..2, mr in 1..2): Diamond-in-a-Square
-          if (mc >= 1 && mc <= 2 && mr >= 1 && mr <= 2) {
-            if (mc === 1 && mr === 1) outCell = { t: 1, a: midLight, b: accentFg };
-            else if (mc === 2 && mr === 1) outCell = { t: 2, a: accentFg, b: midLight };
-            else if (mc === 1 && mr === 2) outCell = { t: 2, a: midLight, b: accentFg };
-            else outCell = { t: 1, a: accentFg, b: midLight };
-          } else if ((mc === 0 || mc === 3) && (mr === 0 || mr === 3)) {
-            // 4 Corners: Secondary junction diamonds that connect neighboring blocks into rolling waves!
-            if (mc === 0 && mr === 0) outCell = { t: 1, a: darkFg, b: lightBg };
-            else if (mc === 3 && mr === 0) outCell = { t: 2, a: lightBg, b: darkFg };
-            else if (mc === 0 && mr === 3) outCell = { t: 2, a: darkFg, b: lightBg };
-            else outCell = { t: 1, a: lightBg, b: darkFg };
-          } else if (mr === 0) {
-            // Top Flying Goose wave crest
-            outCell = mc === 1 ? { t: 1, a: lightBg, b: darkFg } : { t: 2, a: darkFg, b: lightBg };
-          } else if (mr === 3) {
-            // Bottom Flying Goose wave crest
-            outCell = mc === 1 ? { t: 2, a: lightBg, b: darkFg } : { t: 1, a: darkFg, b: lightBg };
-          } else if (mc === 0) {
-            // Left vertical Flying Goose wave crest
-            outCell = mr === 1 ? { t: 1, a: lightBg, b: darkFg } : { t: 2, a: lightBg, b: darkFg };
+          // 4×4 sub-cell sampling fits exact 45° HSTs along every Economy & 1:2 Diamond-in-a-Rectangle edge
+          const countMap = (arr) => {
+            let bestVal = arr[0];
+            let bestCnt = 0;
+            for (let i = 0; i < arr.length; i++) {
+              const v = arr[i];
+              let cnt = 0;
+              for (let j = 0; j < arr.length; j++) if (arr[j] === v) cnt++;
+              if (cnt > bestCnt) {
+                bestCnt = cnt;
+                bestVal = v;
+              }
+            }
+            return [bestVal, bestCnt];
+          };
+
+          const allS = [];
+          const tlS = [];
+          const brS = [];
+          const blS = [];
+          const trS = [];
+          for (let sy = 0; sy < 4; sy++) {
+            const fy = (sy + 0.5) / 4;
+            const dyLocal = (fy - 0.5) * 2 * halfDy;
+            for (let sx = 0; sx < 4; sx++) {
+              const fx = (sx + 0.5) / 4;
+              const dxLocal = (fx - 0.5) * 2 * halfDx;
+              const rx = nx + dxLocal * cosR - dyLocal * sinR;
+              const ry = ny + dxLocal * sinR + dyLocal * cosR;
+              const col = evalStormAtSea(rx, ry);
+              allS.push(col);
+              if (fx + fy < 1.0) tlS.push(col);
+              else brS.push(col);
+              if (fy > fx) blS.push(col);
+              else trS.push(col);
+            }
+          }
+
+          const [solidCol, solidHits] = countMap(allS);
+          const [tlCol, tlHits] = countMap(tlS);
+          const [brCol, brHits] = countMap(brS);
+          const [blCol, blHits] = countMap(blS);
+          const [trCol, trHits] = countMap(trS);
+          const slashScore = tlCol !== brCol ? tlHits + brHits : 0;
+          const backScore = blCol !== trCol ? blHits + trHits : 0;
+
+          if (solidHits >= 15 || (slashScore < solidHits + 2 && backScore < solidHits + 2)) {
+            outCell = { t: 0, a: solidCol, b: -1 };
+          } else if (slashScore >= backScore) {
+            outCell = { t: 1, a: tlCol, b: brCol };
           } else {
-            // Right vertical Flying Goose wave crest
-            outCell = mr === 1 ? { t: 2, a: darkFg, b: lightBg } : { t: 1, a: darkFg, b: lightBg };
+            outCell = { t: 2, a: blCol, b: trCol };
           }
         }
 
@@ -13041,6 +13483,11 @@
         const alive = caGrid[rr][cc] === 1;
         const palIdx = alive ? lumOrder[Math.floor((rr / Math.max(1, caRows)) * Math.max(1, K - 1))] : lumOrder[K - 1];
         state.manualCells.set(key, { t: 0, a: palIdx, b: -1 });
+      } else if (patternId === "game-of-life") {
+        const lx = (((Math.floor(nx * lifeW) % lifeW) + lifeW) % lifeW);
+        const ly = (((Math.floor(ny * lifeH) % lifeH) + lifeH) % lifeH);
+        const heat = lifeHeatGrid ? lifeHeatGrid[ly * lifeW + lx] : 0;
+        state.manualCells.set(key, { t: 0, a: pickGrad(Math.max(0, Math.min(1, heat))), b: -1 });
       } else if (patternId === "interference") {
         const freq = Number(getMathParam(patternId, "freq")) || 18;
         const spread = Number(getMathParam(patternId, "spread")) || 0.22;
