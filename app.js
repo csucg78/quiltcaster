@@ -9690,6 +9690,41 @@
         { key: "phaseShift", label: "Start lunar day", type: "range", min: 0, max: 29, step: 1, def: 0, fmt: (v) => `Day ${v}` },
       ],
     },
+    soundwave: {
+      label: "Soundwave / Voice Quilt",
+      params: [
+        {
+          key: "clip",
+          label: "Audio clip (1–2s)",
+          type: "soundwave-recorder",
+          def: "voice",
+        },
+        {
+          key: "style",
+          label: "Wave style",
+          type: "select",
+          def: "bars",
+          options: [
+            { value: "bars", label: "Mirrored Voice Bars" },
+            { value: "ribbon", label: "Layered Acoustic Ribbon" },
+            { value: "radial", label: "Radial Soundburst" },
+            { value: "spectrogram", label: "Harmonic Bands" },
+          ],
+        },
+        { key: "gain", label: "Wave height", type: "range", min: 0.5, max: 1.5, step: 0.1, def: 1.0, fmt: (v) => `${Math.round(v * 100)}%` },
+        { key: "smooth", label: "Smoothing", type: "range", min: 0, max: 4, step: 1, def: 1, fmt: (v) => (v === 0 ? "Crisp" : `${v}×`) },
+        {
+          key: "ground",
+          label: "Background",
+          type: "select",
+          def: "light",
+          options: [
+            { value: "light", label: "Light ground" },
+            { value: "dark", label: "Dark studio ground" },
+          ],
+        },
+      ],
+    },
     perlin: {
       label: "Perlin Noise & Fluid Swirl",
       params: [
@@ -10068,7 +10103,7 @@
     },
     {
       label: "Physics & Organic",
-      items: ["tide-moon", "perlin", "fire", "chladni", "turing", "interference", "voronoi"],
+      items: ["tide-moon", "soundwave", "perlin", "fire", "chladni", "turing", "interference", "voronoi"],
     },
     {
       label: "Quilt Math & Waves",
@@ -10116,6 +10151,7 @@
     "sierpinski-carpet": "Recursive nested square fractal where each block subdivides into eight smaller frames.",
     "sierpinski-triangle": "Self-similar triangular gasket built from recursively subdivided equilateral triangles.",
     "tide-moon": "A Samish Island special — layered high/low tide curves and lunar phases for Samish Island or any coastal location on Earth.",
+    soundwave: "Record 1–2 seconds of voice or music (or upload an audio clip) and weave its live acoustic waveform into an heirloom quilt.",
     perlin: "Smooth 2D Perlin noise producing domain-warped fluid currents, soft clouds, marbled silk, or mountain ridges.",
     fire: "Rising turbulent flames and glowing ember plumes shaped by vertical convection.",
     chladni: "Acoustic resonance patterns formed by vibrating sand on a metal plate at harmonic frequencies.",
@@ -10423,6 +10459,194 @@
     mathPropsBtn.classList.toggle("is-open", hasActive && isOpen);
   }
 
+  // --- Soundwave / Voice Quilt (1.8s Web Audio Recorder + File Decoder + Built-in Envelopes) ---
+  const SOUNDWAVE_PRESETS = {
+    voice: [
+      6, 10, 18, 34, 62, 84, 72, 46, 24, 14, 10, 16, 28, 54, 78, 96,
+      100, 88, 70, 52, 38, 22, 14, 12, 20, 42, 68, 86, 92, 80, 64, 48,
+      36, 26, 18, 12, 16, 30, 58, 82, 94, 86, 74, 58, 44, 34, 28, 22,
+      18, 15, 12, 10, 8, 7, 6, 5, 4, 4, 3, 3, 2, 2, 2, 2,
+    ],
+    surf: [
+      18, 22, 28, 36, 48, 62, 76, 88, 96, 100, 94, 84, 74, 66, 58, 50,
+      44, 38, 34, 30, 26, 24, 28, 36, 46, 58, 70, 80, 86, 82, 74, 64,
+      54, 46, 40, 34, 30, 26, 24, 26, 32, 42, 54, 68, 82, 92, 96, 88,
+      76, 62, 50, 40, 32, 26, 22, 18, 16, 14, 12, 10, 9, 8, 7, 6,
+    ],
+    chord: [
+      12, 48, 92, 100, 94, 86, 79, 73, 68, 64, 60, 57, 54, 51, 49, 46,
+      44, 42, 40, 38, 36, 35, 33, 31, 30, 29, 27, 26, 25, 24, 23, 22,
+      21, 20, 19, 18, 18, 17, 16, 15, 15, 14, 13, 13, 12, 12, 11, 11,
+      10, 10, 9, 9, 8, 8, 8, 7, 7, 7, 6, 6, 6, 5, 5, 5,
+    ],
+  };
+
+  function encodeSoundwaveBins(rawSamples, tag = "rec") {
+    if (!rawSamples || rawSamples.length === 0) return "voice";
+    let maxRaw = 1e-6;
+    for (let i = 0; i < rawSamples.length; i++) {
+      if (rawSamples[i] > maxRaw) maxRaw = rawSamples[i];
+    }
+    const thresh = maxRaw * 0.08;
+    let start = 0;
+    let end = rawSamples.length - 1;
+    while (start < end - 6 && rawSamples[start] < thresh) start++;
+    while (end > start + 6 && rawSamples[end] < thresh) end--;
+    const sliceLen = Math.max(1, end - start + 1);
+
+    const BINS = 64;
+    const out = new Array(BINS);
+    let peak = 1e-6;
+    for (let b = 0; b < BINS; b++) {
+      const i0 = start + Math.floor((b / BINS) * sliceLen);
+      const i1 = Math.max(i0 + 1, start + Math.floor(((b + 1) / BINS) * sliceLen));
+      let sum = 0;
+      let cnt = 0;
+      for (let i = i0; i < i1 && i <= end; i++) {
+        sum += rawSamples[i];
+        cnt++;
+      }
+      const v = cnt > 0 ? sum / cnt : 0;
+      out[b] = v;
+      if (v > peak) peak = v;
+    }
+    const quant = out.map((v) => Math.max(2, Math.min(99, Math.round(Math.pow(v / peak, 0.78) * 99))));
+    return `${tag}:${quant.join(",")}`;
+  }
+
+  function describeSoundwaveClip(clipVal) {
+    const s = String(clipVal || "voice");
+    if (s.startsWith("rec:")) {
+      return { badge: "Live Mic", note: "Captured 1.8s voice clip — saved inside your .quilt project." };
+    }
+    if (s.startsWith("file:")) {
+      const bar = s.indexOf("|");
+      const fname = bar > 5 ? s.slice(5, bar) : "Audio clip";
+      return { badge: "Uploaded", note: `Decoded from ${fname} — saved inside your .quilt project.` };
+    }
+    if (s === "surf") return { badge: "Sample", note: "Samish Bay rolling surf — click Record 2s Clip to use your own voice." };
+    if (s === "chord") return { badge: "Sample", note: "Acoustic guitar chord — click Record 2s Clip to use your own voice." };
+    return { badge: "Sample", note: '"I Love You" sample voice — click Record 2s Clip to capture your own.' };
+  }
+
+  function parseSoundwaveEnvelope(clipVal, smoothPasses = 1) {
+    const s = String(clipVal || "voice");
+    let raw = SOUNDWAVE_PRESETS.voice;
+    if (s.startsWith("rec:")) {
+      const parts = s.slice(4).split(",").map((n) => Number(n) || 0);
+      if (parts.length >= 8) raw = parts;
+    } else if (s.startsWith("file:")) {
+      const bar = s.indexOf("|");
+      const dataStr = bar >= 0 ? s.slice(bar + 1) : s.slice(5);
+      const parts = dataStr.split(",").map((n) => Number(n) || 0);
+      if (parts.length >= 8) raw = parts;
+    } else if (SOUNDWAVE_PRESETS[s]) {
+      raw = SOUNDWAVE_PRESETS[s];
+    }
+    const n = raw.length;
+    let arr = new Float32Array(n);
+    let maxV = 1;
+    for (let i = 0; i < n; i++) {
+      arr[i] = Math.max(0, raw[i]);
+      if (arr[i] > maxV) maxV = arr[i];
+    }
+    for (let i = 0; i < n; i++) arr[i] /= maxV;
+    for (let p = 0; p < smoothPasses; p++) {
+      const next = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const l = arr[Math.max(0, i - 1)];
+        const c = arr[i];
+        const r = arr[Math.min(n - 1, i + 1)];
+        next[i] = l * 0.25 + c * 0.5 + r * 0.25;
+      }
+      arr = next;
+    }
+    return arr;
+  }
+
+  async function recordTwoSecondSoundwave({ durationMs = 1800, onProgress } = {}) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error("Microphone recording is not supported in this browser — try Upload instead.");
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    try {
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      const timeBuf = new Uint8Array(analyser.fftSize);
+      const samples = [];
+      const startT = performance.now();
+
+      await new Promise((resolve) => {
+        const tick = () => {
+          const elapsed = performance.now() - startT;
+          analyser.getByteTimeDomainData(timeBuf);
+          let sumSq = 0;
+          for (let i = 0; i < timeBuf.length; i++) {
+            const d = (timeBuf[i] - 128) / 128;
+            sumSq += d * d;
+          }
+          const rms = Math.sqrt(sumSq / timeBuf.length);
+          samples.push(rms);
+          if (onProgress) onProgress(Math.min(1, elapsed / durationMs), Math.min(1, rms * 3.8));
+          if (elapsed >= durationMs) {
+            resolve();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+        requestAnimationFrame(tick);
+      });
+
+      return encodeSoundwaveBins(samples, "rec");
+    } finally {
+      stream.getTracks().forEach((tr) => tr.stop());
+      if (ctx && typeof ctx.close === "function") ctx.close().catch(() => {});
+    }
+  }
+
+  async function decodeAudioFileToSoundwave(file) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    try {
+      const buf = await file.arrayBuffer();
+      const audio = await ctx.decodeAudioData(buf);
+      const ch = audio.getChannelData(0);
+      const sr = audio.sampleRate || 44100;
+      const winSamples = Math.min(ch.length, Math.round(sr * 2.2));
+      let bestStart = 0;
+      if (ch.length > winSamples) {
+        const hop = Math.max(1, Math.floor(sr * 0.25));
+        let bestEnergy = -1;
+        for (let s = 0; s + winSamples <= ch.length; s += hop) {
+          let e = 0;
+          const stride = Math.max(1, Math.floor(winSamples / 400));
+          for (let i = s; i < s + winSamples; i += stride) e += ch[i] * ch[i];
+          if (e > bestEnergy) {
+            bestEnergy = e;
+            bestStart = s;
+          }
+        }
+      }
+      const rawBins = [];
+      const step = Math.max(1, Math.floor(winSamples / 96));
+      for (let i = bestStart; i < bestStart + winSamples; i += step) {
+        let sumSq = 0;
+        const endI = Math.min(bestStart + winSamples, i + step);
+        for (let j = i; j < endI; j++) sumSq += ch[j] * ch[j];
+        rawBins.push(Math.sqrt(sumSq / Math.max(1, endI - i)));
+      }
+      const safeName = (file.name || "audio").replace(/[|:]/g, "").slice(0, 24);
+      const encoded = encodeSoundwaveBins(rawBins, `file:${safeName}`);
+      return encoded.replace(`file:${safeName}:`, `file:${safeName}|`);
+    } finally {
+      if (ctx && typeof ctx.close === "function") ctx.close().catch(() => {});
+    }
+  }
+
   function closeMathPropsPopover() {
     if (!mathPropsPopover) return;
     mathPropsPopover.hidden = true;
@@ -10456,7 +10680,150 @@
 
       const curVal = getMathParam(state.activeMathPattern, p.key);
 
-      if (p.type === "tide-location") {
+      if (p.type === "soundwave-recorder") {
+        const curClip = String(curVal || "voice");
+        const clipMeta = describeSoundwaveClip(curClip);
+
+        const badgeSpan = document.createElement("span");
+        badgeSpan.className = "control-value";
+        badgeSpan.textContent = clipMeta.badge;
+        head.appendChild(badgeSpan);
+
+        const actionsRow = document.createElement("div");
+        actionsRow.className = "soundwave-actions";
+
+        const recBtn = document.createElement("button");
+        recBtn.type = "button";
+        recBtn.className = "btn btn-primary btn-small soundwave-rec-btn";
+        recBtn.innerHTML =
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span>Record 2s Clip</span>';
+
+        const uploadBtn = document.createElement("button");
+        uploadBtn.type = "button";
+        uploadBtn.className = "btn btn-subtle btn-small soundwave-upload-btn";
+        uploadBtn.textContent = "Upload";
+        uploadBtn.title = "Decode an audio file (.mp3, .wav, .m4a) into a 2-second quilt soundwave";
+
+        const fileInp = document.createElement("input");
+        fileInp.type = "file";
+        fileInp.accept = "audio/*";
+        fileInp.hidden = true;
+
+        const meter = document.createElement("div");
+        meter.className = "soundwave-meter";
+        meter.hidden = true;
+        const meterFill = document.createElement("div");
+        meterFill.className = "soundwave-meter-fill";
+        meter.appendChild(meterFill);
+
+        const note = document.createElement("p");
+        note.className = "tide-loc-note";
+        note.textContent = clipMeta.note;
+
+        const chips = document.createElement("div");
+        chips.className = "map-quick-chips";
+        [
+          { label: '"I Love You"', key: "voice" },
+          { label: "Ocean Surf", key: "surf" },
+          { label: "Guitar Chord", key: "chord" },
+        ].forEach((preset) => {
+          const cBtn = document.createElement("button");
+          cBtn.type = "button";
+          cBtn.className = "map-chip";
+          cBtn.textContent = preset.label;
+          cBtn.addEventListener("click", () => {
+            state.mathParams.clip = preset.key;
+            const m = describeSoundwaveClip(preset.key);
+            badgeSpan.textContent = m.badge;
+            note.classList.remove("is-error");
+            note.textContent = m.note;
+            if (state.activeMathPattern === "soundwave") {
+              applyMathPattern("soundwave", { record: true, coalesceKey: "math-soundwave-clip" });
+            }
+          });
+          chips.appendChild(cBtn);
+        });
+
+        let isRecordingNow = false;
+        recBtn.addEventListener("click", async () => {
+          if (isRecordingNow) return;
+          isRecordingNow = true;
+          recBtn.disabled = true;
+          uploadBtn.disabled = true;
+          recBtn.classList.add("is-recording");
+          meter.hidden = false;
+          meterFill.style.width = "4%";
+          note.classList.remove("is-error");
+          note.textContent = "Listening… speak, laugh, or play a note (1.8s)";
+          const labelSpan = recBtn.querySelector("span");
+          try {
+            const encoded = await recordTwoSecondSoundwave({
+              durationMs: 1800,
+              onProgress: (frac, level) => {
+                const rem = Math.max(0.1, (1 - frac) * 1.8);
+                if (labelSpan) labelSpan.textContent = `Recording ${rem.toFixed(1)}s…`;
+                meterFill.style.width = `${Math.round(Math.max(8, Math.min(100, level * 110)))}%`;
+              },
+            });
+            state.mathParams.clip = encoded;
+            const m = describeSoundwaveClip(encoded);
+            badgeSpan.textContent = m.badge;
+            note.textContent = m.note;
+            if (state.activeMathPattern === "soundwave") {
+              applyMathPattern("soundwave", { record: true });
+            }
+          } catch (err) {
+            note.classList.add("is-error");
+            note.textContent =
+              err?.name === "NotAllowedError"
+                ? "Microphone access was denied — allow mic access or click Upload."
+                : err?.message || "Could not record audio from microphone.";
+          } finally {
+            isRecordingNow = false;
+            recBtn.disabled = false;
+            uploadBtn.disabled = false;
+            recBtn.classList.remove("is-recording");
+            if (labelSpan) labelSpan.textContent = "Record 2s Clip";
+            meter.hidden = true;
+          }
+        });
+
+        uploadBtn.addEventListener("click", () => fileInp.click());
+        fileInp.addEventListener("change", async () => {
+          const f = fileInp.files && fileInp.files[0];
+          fileInp.value = "";
+          if (!f) return;
+          recBtn.disabled = true;
+          uploadBtn.disabled = true;
+          note.classList.remove("is-error");
+          note.textContent = `Decoding ${f.name}…`;
+          try {
+            const encoded = await decodeAudioFileToSoundwave(f);
+            state.mathParams.clip = encoded;
+            const m = describeSoundwaveClip(encoded);
+            badgeSpan.textContent = m.badge;
+            note.textContent = m.note;
+            if (state.activeMathPattern === "soundwave") {
+              applyMathPattern("soundwave", { record: true });
+            }
+          } catch (err) {
+            note.classList.add("is-error");
+            note.textContent = err?.message || "Could not decode that audio file.";
+          } finally {
+            recBtn.disabled = false;
+            uploadBtn.disabled = false;
+          }
+        });
+
+        actionsRow.appendChild(recBtn);
+        actionsRow.appendChild(uploadBtn);
+        actionsRow.appendChild(fileInp);
+        wrap.appendChild(head);
+        wrap.appendChild(actionsRow);
+        wrap.appendChild(meter);
+        wrap.appendChild(chips);
+        wrap.appendChild(note);
+      } else if (p.type === "tide-location") {
         const curLocStr = String(curVal || "Samish Island, WA");
         const activeProf = getSyncTideProfile(curLocStr);
 
@@ -11251,6 +11618,14 @@
           }
         }
       }
+    }
+
+    // Precompute Soundwave / Voice Quilt 64-bin amplitude envelope
+    let soundwaveEnv = null;
+    if (patternId === "soundwave") {
+      const clipVal = String(getMathParam(patternId, "clip") || "voice");
+      const smoothPasses = Math.max(0, Math.min(4, Math.round(Number(getMathParam(patternId, "smooth")) || 0)));
+      soundwaveEnv = parseSoundwaveEnvelope(clipVal, smoothPasses);
     }
 
     // Precompute Turing Reaction-Diffusion grid if needed
@@ -12580,6 +12955,72 @@
           }
         }
         state.manualCells.set(key, { t: 0, a: pickGrad(norm), b: -1 });
+      } else if (patternId === "soundwave") {
+        // Soundwave / Voice Quilt (Mirrored Voice Bars, Layered Acoustic Ribbon, Radial Soundburst, Harmonic Bands)
+        const swStyle = String(getMathParam(patternId, "style") || "bars");
+        const gain = clampNumber(Number(getMathParam(patternId, "gain")), 0.4, 1.6, 1.0);
+        const darkBg = String(getMathParam(patternId, "ground") || "light") === "dark";
+        const env = soundwaveEnv || parseSoundwaveEnvelope("voice", 1);
+        const envLen = env.length;
+        const sampleEnv = (t01) => {
+          const pos = Math.max(0, Math.min(0.9999, t01)) * (envLen - 1);
+          const i0 = Math.floor(pos);
+          const i1 = Math.min(envLen - 1, i0 + 1);
+          const f = pos - i0;
+          return env[i0] * (1 - f) + env[i1] * f;
+        };
+
+        const bgIdx = darkBg ? lumOrder[0] : lumOrder[K - 1];
+        const wavePool = K >= 2 ? (darkBg ? lumOrder.slice(1) : lumOrder.slice(0, K - 1)) : [lumOrder[0]];
+        const pickWave = (t01) => {
+          const clamped = Math.max(0, Math.min(0.9999, t01));
+          return wavePool[Math.floor(clamped * wavePool.length)];
+        };
+
+        let pIdx = bgIdx;
+        if (swStyle === "radial") {
+          const dx = (nx - 0.5) * 2;
+          const dy = (ny - 0.5) * 2;
+          const rad = Math.hypot(dx, dy);
+          const theta01 = (Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2);
+          const amp = sampleEnv(theta01) * gain;
+          const innerR = 0.2;
+          const outerR = Math.min(0.96, innerR + 0.12 + amp * 0.64);
+          if (rad >= innerR && rad <= outerR) {
+            const rel = (rad - innerR) / Math.max(0.05, outerR - innerR);
+            pIdx = pickWave(darkBg ? 1 - rel * 0.85 : rel * 0.85);
+          } else if (rad < innerR * 0.65) {
+            pIdx = pickWave(0.5);
+          }
+        } else if (swStyle === "spectrogram") {
+          const amp = sampleEnv(nx);
+          const bandY = Math.abs(ny - 0.5) * 2;
+          const ripple = Math.sin(nx * Math.PI * 6 + bandY * 4) * 0.08 * amp;
+          const energy = amp * gain * Math.exp(-bandY * bandY * 2.1) + ripple;
+          if (energy > 0.12) {
+            pIdx = pickWave(Math.min(1, energy));
+          }
+        } else if (swStyle === "ribbon") {
+          const amp = Math.min(0.94, sampleEnv(nx) * 0.84 * gain);
+          const dist = Math.abs(ny - 0.5) * 2;
+          if (dist <= amp) {
+            const rel = dist / Math.max(0.04, amp);
+            pIdx = pickWave(darkBg ? 1 - rel * 0.88 : rel * 0.88);
+          } else if (dist <= amp + 0.09 && K >= 4) {
+            pIdx = pickWave(darkBg ? 0.15 : 0.85);
+          }
+        } else {
+          const barCols = Math.max(12, Math.min(cols, 48));
+          const bIdx = Math.floor(Math.max(0, Math.min(0.9999, nx)) * barCols);
+          const amp = Math.min(0.92, sampleEnv((bIdx + 0.5) / barCols) * 0.86 * gain);
+          const dist = Math.abs(ny - 0.5) * 2;
+          const isGap = cols >= 26 && (cell.c % 2 === 1) && dist > Math.max(0.06, amp * 0.22);
+          if (dist <= Math.max(0.04, amp) && !isGap) {
+            const rel = dist / Math.max(0.06, amp);
+            pIdx = pickWave(darkBg ? 1 - rel * 0.85 : rel * 0.85);
+          }
+        }
+        state.manualCells.set(key, { t: 0, a: pIdx, b: -1 });
       } else if (patternId === "perlin") {
         // True 2D Gradient Perlin Noise (Ken Perlin 2002 quintic fade 6t^5 - 15t^4 + 10t^3)
         // with fBm Clouds, Marbled Silk / Agate, Ridged Mountain Veins, and Domain-Warped Fluid Swirl

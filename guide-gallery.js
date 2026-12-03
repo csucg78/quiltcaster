@@ -158,8 +158,8 @@
     if (["mandelbrot", "burning-ship", "julia", "newton", "sierpinski-carpet", "sierpinski-triangle"].includes(id)) {
       return PALETTES.fractal;
     }
-    if (["tide-moon", "perlin", "chladni", "turing", "interference", "voronoi"].includes(id)) {
-      return id === "tide-moon" ? PALETTES.heirloom : PALETTES.organic;
+    if (["tide-moon", "soundwave", "perlin", "chladni", "turing", "interference", "voronoi"].includes(id)) {
+      return id === "tide-moon" || id === "soundwave" ? PALETTES.heirloom : PALETTES.organic;
     }
     if (["kaleidoscope", "kaleidoscope-hst", "bargello-wave", "fibonacci-spiral", "truchet", "log-cabin"].includes(id)) {
       return PALETTES.waves;
@@ -724,6 +724,17 @@
             let tone = 0.84 - (band / 4) * 0.68;
             if (Math.abs(nx - 0.5) < 0.12 && wy < 0.45 && (r % 2 === 0)) tone = 0.94;
             cell = { t: 0, a: pickGrad(tone), b: -1 };
+          }
+        } else if (id === "soundwave") {
+          // Mirrored voice soundwave bars over calm linen ground
+          const waveProfile = [0.15, 0.35, 0.72, 0.55, 0.25, 0.45, 0.92, 0.85, 0.48, 0.3, 0.68, 0.95, 0.62, 0.38, 0.22, 0.12];
+          const amp = waveProfile[c % waveProfile.length];
+          const dist = Math.abs(ny - 0.5) * 2;
+          if (dist <= amp) {
+            const rel = dist / Math.max(0.08, amp);
+            cell = { t: 0, a: lumOrder[Math.min(K - 2, Math.floor(rel * (K - 1)))], b: -1 };
+          } else {
+            cell = { t: 0, a: lumOrder[K - 1], b: -1 };
           }
         } else if (id === "perlin") {
           const px = nx * 3.1;
