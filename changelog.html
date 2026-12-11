@@ -3,104 +3,131 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Changelog · Miriam's Quiltcaster</title>
+  <title>Changelog — Miriam's Quiltcaster</title>
   <link rel="icon" type="image/png" href="favicon-v3.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=115" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=120" />
   <style>
     .changelog-shell {
-      max-width: 820px;
+      max-width: 960px;
       width: 100%;
       margin: 0 auto;
-      padding: 2rem 1.5rem 4rem;
+      padding: 2.25rem 1.75rem 4rem;
     }
     .changelog-header {
-      margin-bottom: 1.75rem;
-      padding-bottom: 1.1rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .changelog-eyebrow {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 0.35rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 0.75rem 2rem;
+      margin-bottom: 0.5rem;
+      padding-bottom: 1.35rem;
+      border-bottom: 2px solid var(--ink);
     }
     .changelog-header h2 {
-      font-family: var(--font-serif);
-      font-size: 2.1rem;
-      font-weight: 400;
-      letter-spacing: -0.015em;
-      color: var(--text);
-      margin: 0 0 0.4rem;
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 3.8vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.02;
+      color: var(--ink);
+      margin: 0;
     }
     .changelog-header p {
       color: var(--text-muted);
-      font-size: 0.92rem;
-      margin: 0;
+      font-size: 0.94rem;
+      max-width: 44ch;
+      margin: 0.45rem 0 0;
     }
     .release-list {
       display: flex;
       flex-direction: column;
-      gap: 1.1rem;
     }
     .release-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 1.25rem 1.45rem;
+      display: grid;
+      grid-template-columns: 148px minmax(0, 1fr);
+      gap: 0.5rem 2rem;
+      padding: 1.65rem 0;
+      border-top: 1.5px solid var(--ink);
+      background: transparent;
+    }
+    .release-card:first-child {
+      border-top: none;
     }
     .release-meta {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.7rem;
-    }
-    .release-title {
-      font-family: var(--font-serif);
-      font-size: 1.24rem;
-      font-weight: 400;
-      color: var(--text);
-      margin: 0;
+      display: contents;
     }
     .release-date {
-      font-family: var(--font-mono);
-      font-size: 0.73rem;
+      grid-column: 1;
+      grid-row: 1;
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.84rem;
       font-weight: 600;
       color: var(--accent);
-      background: #fbf3ee;
-      border: 1px solid #efd5c9;
-      padding: 0.16rem 0.55rem;
-      border-radius: 999px;
       white-space: nowrap;
+      padding-top: 0.2rem;
+    }
+    .release-title {
+      grid-column: 2;
+      grid-row: 1;
+      font-family: var(--font-display);
+      font-size: 1.32rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.22;
+      color: var(--ink);
+      margin: 0 0 0.65rem;
     }
     .release-items {
+      grid-column: 2;
       margin: 0;
       padding-left: 1.15rem;
       display: flex;
       flex-direction: column;
-      gap: 0.38rem;
+      gap: 0.48rem;
       color: var(--text);
-      font-size: 0.87rem;
-      line-height: 1.52;
+      font-size: 0.9rem;
+      line-height: 1.56;
+      max-width: 70ch;
     }
     .release-items strong {
-      color: var(--text);
+      color: var(--ink);
       font-weight: 600;
     }
     .release-items code {
       font-family: var(--font-mono);
-      font-size: 0.77rem;
-      background: #f5efe6;
-      padding: 0.06rem 0.32rem;
-      border-radius: 4px;
+      font-size: 0.78rem;
+      background: var(--surface-muted);
+      padding: 0.08rem 0.34rem;
+      border-radius: 3px;
+    }
+    .release-items a {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    @media (max-width: 680px) {
+      .changelog-shell {
+        padding: 1.5rem 1rem 3rem;
+      }
+      .changelog-header {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .release-card {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.35rem;
+        padding: 1.25rem 0;
+      }
+      .release-date,
+      .release-title,
+      .release-items {
+        grid-column: 1;
+        grid-row: auto;
+      }
+      .release-title {
+        font-size: 1.16rem;
+      }
     }
   </style>
 </head>
@@ -110,23 +137,37 @@
       <img class="brand-icon" src="apple-touch-icon-v3.png" width="38" height="38" alt="Miriam" />
       <div>
         <h1>Miriam's Quiltcaster</h1>
-        <p class="tagline">A quilt design studio built on Samish Island.</p>
+        <p class="tagline">Samish Island quilt design studio</p>
       </div>
     </div>
     <div class="topbar-right">
       <a href="about.html" class="btn btn-ghost">Features &amp; Guide</a>
-      <a href="index.html" class="btn btn-secondary" onclick="if(window.opener){window.close();return false;}">← Back to Studio</a>
+      <a href="index.html" class="btn btn-secondary" onclick="if(window.opener){window.close();return false;}">Back to Studio</a>
     </div>
   </header>
 
   <main class="changelog-shell">
     <div class="changelog-header">
-      <span class="changelog-eyebrow">Release History</span>
-      <h2>Changelog</h2>
-      <p>Key releases and refinements for Miriam's Quiltcaster.</p>
+      <div>
+        <h2>Changelog</h2>
+        <p>Key studio releases, pattern tools, and printing improvements.</p>
+      </div>
     </div>
 
     <div class="release-list">
+      <article class="release-card">
+        <div class="release-meta">
+          <h3 class="release-title">Viewport Zoom &amp; Hover Inspector, PNG / SVG / Coloring Exports &amp; Soundwave Quilts</h3>
+          <span class="release-date">Dec 8, 2026</span>
+        </div>
+        <ul class="release-items">
+          <li><strong>Canvas Viewport Zoom (<code>50%–800%</code>), Synced Rulers &amp; Pan:</strong> Added floating <code>[ − | 100% ▾ | + | Fit ]</code> zoom controls, <code>+</code> / <code>-</code> / <code>0</code> shortcuts, <code>Ctrl/Cmd + Wheel</code> and two-finger pinch-to-zoom, debounced HiDPI rendering, synced graduated edge rulers, and <code>Space + Drag</code> / middle-mouse viewport panning for detailed HST painting.</li>
+          <li><strong>Live Hover Cell Inspector HUD:</strong> Added a bottom-left live readout showing exact row &amp; column (<code>R · C</code>), swatch chip(s), solid fabric or split <code>/</code> / <code>\</code> HST pair, and finished inch/cm position as you hover over the quilt.</li>
+          <li><strong>Additional Exports (<code>More ▾</code>) — High-Res PNG, Vector SVG &amp; Color Your Own PDF:</strong> Added an upward <code>More ▾</code> export popover in the Export Bar with 2400px <strong>High-Res PNG</strong> (toggleable seam lines and architectural dimension rulers), true-scale physical <code>in</code>/<code>cm</code> <strong>Vector SVG</strong> grouped by fabric layer (plus border &amp; binding layers) for Cricut, Illustrator, and longarm workflows, and a printable B&amp;W <strong>Color Your Own PDF</strong> line-art sheet with blank swatch key boxes and optional cell letters.</li>
+          <li><strong>Soundwave / Voice Quilt Generator (53 Generators):</strong> Record 1–2 seconds of voice or music (or upload an audio file) and turn its waveform into mirrored bars, layered ribbons, or a radial soundburst quilt.</li>
+        </ul>
+      </article>
+
       <article class="release-card">
         <div class="release-meta">
           <h3 class="release-title">Quilting Rulers, Borders &amp; Binding, 8 New Generators &amp; Studio Guide</h3>
@@ -184,11 +225,11 @@
 
   <footer class="app-footer">
     <span>Miriam's Quiltcaster</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <span>Built on Samish Island</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <a href="index.html" class="footer-link">Open Studio</a>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <a href="about.html" class="footer-link">Features &amp; Guide</a>
   </footer>
 </body>

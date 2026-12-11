@@ -3,72 +3,74 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Features &amp; Studio Guide · Miriam's Quiltcaster</title>
+  <title>Features &amp; Studio Guide — Miriam's Quiltcaster</title>
   <link rel="icon" type="image/png" href="favicon-v3.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=115" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=120" />
   <style>
     .guide-shell {
-      max-width: 1040px;
+      max-width: 1160px;
       width: 100%;
       margin: 0 auto;
-      padding: 2rem 1.5rem 4rem;
+      padding: 2.25rem 1.75rem 4rem;
     }
 
     .guide-hero {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 2rem 2.15rem;
-      margin-bottom: 2rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
+      gap: 2rem 3rem;
+      align-items: end;
+      padding-bottom: 2.25rem;
+      border-bottom: 2px solid var(--ink);
+      margin-bottom: 2.75rem;
     }
 
     .guide-hero-top {
       display: flex;
       align-items: center;
-      gap: 1.1rem;
-      margin-bottom: 0.9rem;
+      gap: 0.9rem;
+      margin-bottom: 1rem;
     }
 
     .guide-hero-avatar {
-      width: 60px;
-      height: 60px;
-      border-radius: 50%;
+      width: 48px;
+      height: 48px;
+      border-radius: var(--radius-frame);
       object-fit: cover;
-      border: 2px solid var(--border);
-      box-shadow: 0 3px 10px rgba(34, 31, 26, 0.12);
+      border: 1.5px solid var(--ink);
       flex-shrink: 0;
     }
 
-    .guide-eyebrow {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 0.25rem;
+    .guide-origin {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-muted);
     }
 
     .guide-hero h2 {
-      font-family: var(--font-serif);
-      font-size: clamp(1.7rem, 2.8vw, 2.3rem);
-      font-weight: 400;
-      line-height: 1.15;
-      letter-spacing: -0.015em;
-      color: var(--text);
-      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4vw, 3.25rem);
+      font-weight: 800;
+      line-height: 1.01;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+      margin: 0 0 1rem;
+      max-width: 16ch;
     }
 
     .guide-lead {
-      font-size: 0.97rem;
+      font-size: 1.02rem;
       line-height: 1.6;
-      color: var(--text);
-      margin: 0 0 1.25rem;
-      max-width: 72ch;
+      color: var(--text-muted);
+      margin: 0 0 1.45rem;
+      max-width: 58ch;
+    }
+
+    .guide-lead strong {
+      color: var(--ink);
+      font-weight: 600;
     }
 
     .guide-cta-row {
@@ -78,45 +80,81 @@
       align-items: center;
     }
 
+    .guide-specs {
+      background: var(--surface);
+      border: 1.5px solid var(--ink);
+      border-radius: var(--radius-frame);
+      padding: 0.25rem 1rem;
+    }
+
+    .guide-spec-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.65rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+
+    .guide-spec-row:last-child {
+      border-bottom: none;
+    }
+
+    .guide-spec-key {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .guide-spec-val {
+      font-weight: 700;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
     .guide-section {
-      margin-bottom: 2.35rem;
+      margin-bottom: 3rem;
+      padding-top: 1.5rem;
+      border-top: 2px solid var(--ink);
     }
 
     .guide-section-head {
-      margin-bottom: 0.95rem;
-      padding-bottom: 0.55rem;
-      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem 2rem;
+      margin-bottom: 1.45rem;
     }
 
     .guide-section-head h3 {
-      font-family: var(--font-serif);
-      font-size: 1.48rem;
-      font-weight: 400;
-      color: var(--text);
-      margin: 0 0 0.2rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      color: var(--ink);
+      margin: 0;
     }
 
     .guide-section-head p {
-      font-size: 0.87rem;
+      font-size: 0.9rem;
       color: var(--text-muted);
       margin: 0;
+      max-width: 52ch;
     }
 
     /* Side-by-side Feature + Live UI Screenshot Showcase */
     .feature-showcase {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
-      gap: 1.25rem;
-      align-items: center;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 1.35rem 1.45rem;
+      grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+      gap: 1.75rem 2.25rem;
+      align-items: start;
     }
 
     .feature-showcase.is-reversed {
-      grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
     }
 
     .feature-showcase.is-reversed .showcase-media {
@@ -124,52 +162,62 @@
     }
 
     .showcase-copy h4 {
-      font-size: 1.02rem;
+      font-family: var(--font-display);
+      font-size: 1.18rem;
       font-weight: 700;
-      color: var(--text);
-      margin: 0 0 0.4rem;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      margin: 0 0 0.5rem;
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 0.45rem;
+      gap: 0.55rem;
     }
 
     .feature-badge {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.72rem;
       font-weight: 600;
       color: var(--accent);
-      background: #fbf3ee;
-      border: 1px solid #efd5c9;
-      padding: 0.12rem 0.45rem;
-      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 0.12rem 0.48rem;
+      border-radius: 4px;
     }
 
     .showcase-copy > p {
-      font-size: 0.87rem;
-      line-height: 1.55;
+      font-size: 0.92rem;
+      line-height: 1.58;
       color: var(--text-muted);
-      margin: 0 0 0.7rem;
+      margin: 0 0 0.9rem;
+      max-width: 56ch;
     }
 
     .feature-list {
       margin: 0;
-      padding-left: 1.1rem;
+      padding-left: 1.15rem;
       display: flex;
       flex-direction: column;
-      gap: 0.42rem;
-      font-size: 0.85rem;
-      line-height: 1.5;
+      gap: 0.55rem;
+      font-size: 0.88rem;
+      line-height: 1.55;
       color: var(--text);
+      max-width: 60ch;
+    }
+
+    .feature-list strong {
+      color: var(--ink);
+      font-weight: 600;
     }
 
     .feature-list code,
     .shortcut-table code {
       font-family: var(--font-mono);
       font-size: 0.76rem;
-      background: #f5efe6;
-      padding: 0.06rem 0.32rem;
-      border-radius: 4px;
+      background: var(--surface-muted);
+      padding: 0.08rem 0.34rem;
+      border-radius: 3px;
     }
 
     .showcase-media {
@@ -180,84 +228,85 @@
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      box-shadow: 0 8px 24px rgba(34, 31, 26, 0.09);
-      background: #f8f5ef;
+      border-radius: var(--radius-frame);
+      border: 1.5px solid var(--ink);
+      background: var(--surface);
     }
 
     .showcase-media figcaption {
-      font-size: 0.75rem;
+      font-size: 0.78rem;
       color: var(--text-muted);
-      margin-top: 0.48rem;
-      text-align: center;
+      margin-top: 0.5rem;
+      text-align: left;
     }
 
     .preset-sizes-card {
-      margin-top: 1.1rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 1.15rem 1.35rem;
+      margin-top: 1.85rem;
+      padding-top: 1.35rem;
+      border-top: 1px solid var(--border);
     }
 
     .preset-sizes-card h4 {
-      font-size: 0.94rem;
+      font-family: var(--font-display);
+      font-size: 1.08rem;
       font-weight: 700;
-      color: var(--text);
-      margin: 0 0 0.3rem;
+      color: var(--ink);
+      margin: 0 0 0.35rem;
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 0.45rem;
+      gap: 0.5rem;
     }
 
     .preset-sizes-card > p {
-      font-size: 0.83rem;
-      line-height: 1.48;
+      font-size: 0.86rem;
+      line-height: 1.5;
       color: var(--text-muted);
-      margin: 0 0 0.8rem;
+      margin: 0 0 0.9rem;
+      max-width: 68ch;
     }
 
     .preset-sizes-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.5rem;
+      gap: 0.55rem;
     }
 
     .preset-size-item {
-      background: #f8f4ed;
-      border: 1px solid #e6ddd0;
-      border-radius: 8px;
-      padding: 0.5rem 0.68rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-frame);
+      padding: 0.58rem 0.75rem;
       display: flex;
       flex-direction: column;
-      gap: 0.12rem;
+      gap: 0.14rem;
     }
 
     .preset-size-name {
-      font-size: 0.81rem;
+      font-family: var(--font-display);
+      font-size: 0.9rem;
       font-weight: 700;
-      color: var(--text);
+      color: var(--ink);
     }
 
     .preset-size-us {
-      font-family: var(--font-mono);
-      font-size: 0.73rem;
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
       font-weight: 600;
       color: var(--accent);
     }
 
     .preset-size-metric {
-      font-family: var(--font-mono);
-      font-size: 0.69rem;
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.72rem;
       color: var(--text-muted);
     }
 
     /* Generator Thumbnail Gallery */
     .gen-category-block {
-      margin-bottom: 1.35rem;
+      margin-bottom: 1.75rem;
     }
 
     .gen-category-block:last-child {
@@ -265,37 +314,35 @@
     }
 
     .gen-category-title {
-      font-size: 0.76rem;
+      font-family: var(--font-display);
+      font-size: 1.04rem;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent);
-      margin: 0 0 0.6rem;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      margin: 0 0 0.65rem;
     }
 
     .gen-example-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.7rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.65rem;
     }
 
     .gen-example-card {
       display: flex;
-      align-items: center;
-      gap: 0.8rem;
+      align-items: flex-start;
+      gap: 0.75rem;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 0.6rem 0.75rem;
-      box-shadow: 0 2px 8px rgba(34, 31, 26, 0.04);
+      border-radius: var(--radius-frame);
+      padding: 0.65rem 0.75rem;
     }
 
     .gen-thumb {
-      width: 64px;
-      height: 64px;
-      border-radius: 6px;
-      border: 1px solid rgba(34, 31, 26, 0.18);
-      box-shadow: 0 2px 6px rgba(34, 31, 26, 0.1);
+      width: 60px;
+      height: 60px;
+      border-radius: var(--radius-frame);
+      border: 1px solid var(--ink);
       flex-shrink: 0;
       display: block;
     }
@@ -321,35 +368,45 @@
 
     .shortcut-card {
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
+      border: 1.5px solid var(--ink);
+      border-radius: var(--radius-frame);
       overflow: hidden;
     }
 
     .shortcut-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.84rem;
+      font-size: 0.87rem;
     }
 
     .shortcut-table th,
     .shortcut-table td {
       text-align: left;
-      padding: 0.56rem 0.95rem;
+      padding: 0.62rem 1rem;
       border-bottom: 1px solid var(--border);
     }
 
     .shortcut-table th {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
-      background: #fcfaf7;
+      font-family: var(--font-display);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--ink);
+      background: var(--surface-subtle);
+      border-bottom: 1.5px solid var(--ink);
     }
 
     .shortcut-table tr:last-child td {
       border-bottom: none;
+    }
+
+    @media (max-width: 960px) {
+      .guide-hero {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+      }
+      .gen-example-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     @media (max-width: 860px) {
@@ -360,21 +417,16 @@
       .feature-showcase.is-reversed .showcase-media {
         order: 0;
       }
-      .gen-example-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
       .preset-sizes-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .guide-hero {
-        padding: 1.5rem 1.3rem;
-      }
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 600px) {
       .guide-shell {
-        padding: 1.2rem 0.9rem 3rem;
+        padding: 1.35rem 1rem 3rem;
       }
+      .gen-example-grid,
       .preset-sizes-grid {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -387,35 +439,59 @@
       <img class="brand-icon" src="apple-touch-icon-v3.png" width="38" height="38" alt="Miriam" />
       <div>
         <h1>Miriam's Quiltcaster</h1>
-        <p class="tagline">A quilt design studio built on Samish Island.</p>
+        <p class="tagline">Samish Island quilt design studio</p>
       </div>
     </div>
     <div class="topbar-right">
-      <a href="index.html" class="btn btn-primary">Open Quilt Studio →</a>
+      <a href="changelog.html" class="btn btn-ghost">Changelog</a>
+      <a href="index.html" class="btn btn-primary">Open Quilt Studio</a>
     </div>
   </header>
 
   <main class="guide-shell">
     <section class="guide-hero">
-      <div class="guide-hero-top">
-        <img class="guide-hero-avatar" src="icon-192-v3.png" width="60" height="60" alt="Miriam's Quiltcaster" />
-        <div>
-          <span class="guide-eyebrow">Features &amp; Studio Guide</span>
-          <h2>Design sew-ready quilts from photos, maps, generators, or scratch.</h2>
+      <div>
+        <div class="guide-hero-top">
+          <img class="guide-hero-avatar" src="apple-touch-icon-v3.png" width="48" height="48" alt="Miriam's Quiltcaster" />
+          <span class="guide-origin">Features &amp; Studio Guide</span>
+        </div>
+        <h2>Design sew-ready quilts from photos, maps, generators, or scratch.</h2>
+        <p class="guide-lead">
+          <strong>Miriam's Quiltcaster</strong> runs 100% locally in your browser with automatic draft recovery and no account required. Turn photos, live satellite maps, or 53 procedural pattern generators into pixel and 45° Half-Square Triangle quilts—complete with fabric matching, quilting rulers, printable PDF patterns, high-res PNGs, true-scale Vector SVGs, and B&amp;W coloring sheets.
+        </p>
+        <div class="guide-cta-row">
+          <a href="index.html" class="btn btn-primary">Start Designing a Quilt</a>
+          <a href="changelog.html" class="btn btn-secondary">Release Changelog</a>
         </div>
       </div>
-      <p class="guide-lead">
-        <strong>Miriam's Quiltcaster</strong> runs 100% locally in your browser with automatic draft recovery and no account required. Turn photos, live satellite maps, or 53 procedural pattern generators into pixel and 45° Half-Square Triangle quilts—complete with fabric matching, quilting rulers, and printable PDF patterns.
-      </p>
-      <div class="guide-cta-row">
-        <a href="index.html" class="btn btn-primary">Start Designing a Quilt</a>
-        <a href="changelog.html" class="btn btn-secondary">Release Changelog</a>
-      </div>
+
+      <dl class="guide-specs" aria-label="Studio specifications">
+        <div class="guide-spec-row">
+          <dt class="guide-spec-key">Generators</dt>
+          <dd class="guide-spec-val">53 procedural patterns</dd>
+        </div>
+        <div class="guide-spec-row">
+          <dt class="guide-spec-key">Piecing geometry</dt>
+          <dd class="guide-spec-val">Squares &amp; 45° HSTs</dd>
+        </div>
+        <div class="guide-spec-row">
+          <dt class="guide-spec-key">Palette size</dt>
+          <dd class="guide-spec-val">2 to 16 fabrics</dd>
+        </div>
+        <div class="guide-spec-row">
+          <dt class="guide-spec-key">Exports</dt>
+          <dd class="guide-spec-val">PDF, SVG, PNG &amp; Coloring</dd>
+        </div>
+        <div class="guide-spec-row">
+          <dt class="guide-spec-key">Units &amp; paper</dt>
+          <dd class="guide-spec-val">US (in) / Metric (cm)</dd>
+        </div>
+      </dl>
     </section>
 
     <section class="guide-section">
       <div class="guide-section-head">
-        <h3>1. Start Any Way &amp; Explore 53 Generators</h3>
+        <h3>Start Any Way &amp; Explore 53 Generators</h3>
         <p>Photos, GPS satellite maps, procedural art, or a blank design wall—all editable on the same live canvas.</p>
       </div>
       <div class="feature-showcase">
@@ -437,7 +513,7 @@
 
     <section class="guide-section">
       <div class="guide-section-head">
-        <h3>2. Direct Painting, 45° HSTs &amp; Boundary Smoothing</h3>
+        <h3>Direct Painting, 45° HSTs &amp; Boundary Smoothing</h3>
         <p>Refine individual squares and diagonal triangles directly on the quilt without losing edits when resizing the grid.</p>
       </div>
       <div class="feature-showcase is-reversed">
@@ -448,6 +524,7 @@
             <li><strong>Solid &amp; Split Triangle Brushes:</strong> Paint solid squares (<code>B</code>), <code>/</code> HSTs, or <code>\</code> HSTs—clicking either half colors that triangle independently. Hold <code>Shift</code> for straight or 45° lines across <code>1×1</code>, <code>3×3</code>, or <code>5×5</code> sizes.</li>
             <li><strong>Fill, Eyedropper &amp; 3-Pass Smooth:</strong> Flood-fill regions (<code>G</code>; <code>Shift+Click</code> replaces globally), sample any square or triangle with <strong>Eyedropper</strong> (<code>I</code> / <code>Alt+Click</code>) or the inline color wheel, and soften stepped edges with <strong>Smooth</strong> (<code>M</code>).</li>
             <li><strong>Seamless Resizing &amp; Hand Pan:</strong> <code>Chunky ↔ Fine</code> preserves hand-painted edits proportionally; press <code>H</code> (or hold <code>Space</code>) to pan.</li>
+            <li><strong>Viewport Zoom (<code>50%–800%</code>), Pan &amp; Hover Cell Inspector:</strong> Zoom with the bottom-right pill, <code>+</code>/<code>-</code>/<code>0</code>, <code>Ctrl/Cmd + Wheel</code>, or pinch; pan zoomed views with <code>Space + Drag</code> or middle-mouse drag while edge rulers stay synced; inspect exact <code>R · C</code> coordinates, fabric/HST pair, and finished position (<code>in</code>/<code>cm</code>) in the live bottom-left HUD.</li>
           </ul>
         </div>
         <figure class="showcase-media">
@@ -459,7 +536,7 @@
 
     <section class="guide-section">
       <div class="guide-section-head">
-        <h3>3. Fabric Catalogs, Palette Mixer &amp; Custom Prints</h3>
+        <h3>Fabric Catalogs, Palette Mixer &amp; Custom Prints</h3>
         <p>Match colors to real quilt-shop yardage, test color-wheel harmonies, or upload prints from your own stash.</p>
       </div>
       <div class="feature-showcase">
@@ -481,17 +558,18 @@
 
     <section class="guide-section">
       <div class="guide-section-head">
-        <h3>4. Sizing, Quilting Rulers, Borders &amp; Printable PDFs</h3>
+        <h3>Sizing, Quilting Rulers, Borders &amp; Multi-Format Exports</h3>
         <p>Size your quilt in US inches or Metric cm, visualize borders and binding, work to your physical quilting ruler, and print sew-ready patterns.</p>
       </div>
       <div class="feature-showcase is-reversed">
         <div class="showcase-copy">
-          <h4>Quilting Rulers, Borders, Binding &amp; PDFs <span class="feature-badge">US · in / Metric · cm</span></h4>
+          <h4>Quilting Rulers, Borders, Binding &amp; PDFs <span class="feature-badge">US (in) / Metric (cm)</span></h4>
           <p>Every dimension, cutting strip, and yardage estimate updates live for <code>42"</code> / <code>106 cm</code> WOF (+10% buffer).</p>
           <ul class="feature-list">
             <li><strong>Quilting Rulers (<code>R</code>):</strong> Pick <code>None</code>, <code>5"</code>, <code>6½"</code>, <code>9½"</code>, <code>15"</code>, or any <code>Custom</code> ruler beside <strong>Assembly</strong> in the Export Bar to drive graduated edge rulers, on-canvas working-unit lines, and ruler-aligned PDF charts &amp; sub-blocks.</li>
             <li><strong>Optional Border &amp; Binding Preview:</strong> Turn on custom-width <strong>Border</strong> and mitered <code>2¼"</code> or standard <code>2½"</code> <strong>Binding</strong> strips in any palette or custom solid fabric.</li>
             <li><strong>Two Printable PDFs:</strong> Download a 1-page <strong>Design Sheet</strong> for sharing or a multi-page <strong>Pattern Booklet</strong> with 1:1 scale check, WOF cutting diagrams, Fat Quarter math, Row or Ruler Sub-Block charts, visual chips, and pin tags.</li>
+            <li><strong>Additional Exports (<code>More ▾</code>):</strong> Download a <code>2400 px</code> <strong>High-Res PNG</strong> (toggle seam lines &amp; architectural rulers), a true-scale <strong>Vector SVG</strong> in physical <code>in</code>/<code>cm</code> units grouped by fabric layer (plus border &amp; binding) for Cricut, Illustrator, or longarm quilting, or a B&amp;W <strong>Color Your Own PDF</strong> line-art sheet with blank fabric key boxes and optional cell letters.</li>
           </ul>
         </div>
         <figure class="showcase-media">
@@ -555,7 +633,7 @@
 
     <section class="guide-section">
       <div class="guide-section-head">
-        <h3>5. Visual Gallery of All 53 Generators</h3>
+        <h3>Visual Gallery of All 53 Generators</h3>
         <p>Live-rendered miniature previews across all 9 categories—each adapts to your active palette, grid size, and HST settings inside the studio.</p>
       </div>
 
@@ -987,7 +1065,7 @@
 
     <section class="guide-section">
       <div class="guide-section-head">
-        <h3>6. Keyboard Shortcuts</h3>
+        <h3>Keyboard Shortcuts</h3>
         <p>Fast desktop controls for painting, sampling, and overlays.</p>
       </div>
       <div class="shortcut-card">
@@ -1000,14 +1078,15 @@
           </thead>
           <tbody>
             <tr><td><code>P</code></td><td>Toggle Paint mode</td></tr>
-            <tr><td><code>B</code> · <code>/</code> · <code>\</code></td><td>Solid Fabric brush, <code>/</code> HST brush, or <code>\</code> HST brush</td></tr>
+            <tr><td><code>B</code>, <code>/</code>, <code>\</code></td><td>Solid Fabric brush, <code>/</code> HST brush, or <code>\</code> HST brush</td></tr>
             <tr><td><code>G</code> or <code>F</code></td><td>Flood-fill bucket (<code>Shift+Click</code> replaces all matching blocks)</td></tr>
             <tr><td><code>I</code> or <code>Alt+Click</code></td><td>Eyedropper — sample any square or individual HST half</td></tr>
             <tr><td><code>M</code></td><td>3-pass Smooth brush — soften boundaries with intermediate squares &amp; 45° HSTs</td></tr>
-            <tr><td><code>H</code> or hold <code>Space</code></td><td>Hand tool — drag to pan patterns, maps, crops, or painted quilts</td></tr>
+            <tr><td><code>H</code> or hold <code>Space</code></td><td>Hand tool — drag to pan patterns, maps, crops, painted quilts, or zoomed viewports (<code>Space + Drag</code> / middle-mouse drag when zoomed <code>&gt; 100%</code>)</td></tr>
+            <tr><td><code>+</code>, <code>-</code>, <code>0</code></td><td>Zoom canvas in/out (<code>50%–800%</code>) or reset to <code>100%</code> Fit (also <code>Ctrl/Cmd + Wheel</code> or pinch)</td></tr>
             <tr><td><code>[</code> and <code>]</code></td><td>Shrink or grow brush size (<code>1×1</code>, <code>3×3</code>, <code>5×5</code>)</td></tr>
             <tr><td><code>1–9</code></td><td>Quick-select Fabrics <code>A–I</code> while painting</td></tr>
-            <tr><td><code>S</code> · <code>R</code></td><td>Toggle stitched <strong>Seams</strong> (<code>S</code>) or <strong>Quilting Ruler</strong> grid (<code>R</code>)</td></tr>
+            <tr><td><code>S</code>, <code>R</code></td><td>Toggle stitched <strong>Seams</strong> (<code>S</code>) or <strong>Quilting Ruler</strong> grid (<code>R</code>)</td></tr>
             <tr><td><code>Cmd/Ctrl + Z</code> / <code>Shift + Z</code></td><td>Undo / Redo</td></tr>
             <tr><td><code>Cmd/Ctrl + S</code></td><td>Save project as <code>.quilt</code></td></tr>
           </tbody>
@@ -1018,13 +1097,13 @@
 
   <footer class="app-footer">
     <span>Miriam's Quiltcaster</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <span>Built on Samish Island</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
-    <span>100% private — processed locally in your browser</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
+    <span>Processed locally in your browser</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <a href="index.html" class="footer-link">Open Studio</a>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <a href="changelog.html" class="footer-link">Changelog</a>
   </footer>
   <script src="guide-gallery.js?v=127" defer></script>

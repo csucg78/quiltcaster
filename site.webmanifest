@@ -4,8 +4,8 @@
   "description": "A quilt design studio built on Samish Island.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f2eb",
-  "theme_color": "#f6f2eb",
+  "background_color": "#f7f8f5",
+  "theme_color": "#f7f8f5",
   "icons": [
     {
       "src": "apple-touch-icon-v3.png",

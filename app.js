@@ -170,6 +170,15 @@
   const resetPaletteBtn = document.getElementById("reset-palette-btn");
 
   const compareBtn = document.getElementById("compare-btn");
+  const exportMoreBtn = document.getElementById("export-more-btn");
+  const exportMorePopover = document.getElementById("export-more-popover");
+  const exportMoreClose = document.getElementById("export-more-close");
+  const exportPngSeams = document.getElementById("export-png-seams");
+  const exportPngRulers = document.getElementById("export-png-rulers");
+  const exportPngBtn = document.getElementById("export-png-btn");
+  const exportSvgBtn = document.getElementById("export-svg-btn");
+  const exportColoringLetters = document.getElementById("export-coloring-letters");
+  const exportColoringPdfBtn = document.getElementById("export-coloring-pdf-btn");
   const exportSheetBtn = document.getElementById("export-sheet-btn");
   const exportPdfBtn = document.getElementById("export-pdf-btn");
   const assemblyModeSelect = document.getElementById("assembly-mode-select");
@@ -362,9 +371,19 @@
   const cropApplyBtn = document.getElementById("crop-apply-btn");
 
   const canvasFrame = document.getElementById("canvas-frame");
+  const quiltViewportClip = document.getElementById("quilt-viewport-clip");
   const dropOverlay = document.getElementById("drop-overlay");
   const quiltCanvas = document.getElementById("quilt-canvas");
   const quiltCtx = quiltCanvas.getContext("2d");
+  const hoverCellHud = document.getElementById("hover-cell-hud");
+  const hoverHudCoord = document.getElementById("hover-hud-coord");
+  const hoverHudSwatches = document.getElementById("hover-hud-swatches");
+  const hoverHudName = document.getElementById("hover-hud-name");
+  const hoverHudPos = document.getElementById("hover-hud-pos");
+  const zoomOutBtn = document.getElementById("zoom-out-btn");
+  const zoomPresetSelect = document.getElementById("zoom-preset-select");
+  const zoomInBtn = document.getElementById("zoom-in-btn");
+  const zoomFitBtn = document.getElementById("zoom-fit-btn");
 
   // Resolution-independent 240×240 normalized preference mask (matches HARD_MAX_COLS = 240):
   //   0 = Auto (governed by global HST toggle & ratio)
@@ -447,6 +466,12 @@
     showRulerOverlay: true,
     showThirdsOverlay: false,
     showingOriginal: false,
+    // Ephemeral Canvas Viewport Zoom & Pan (50%..800%, excluded from .quilt / Undo)
+    viewportZoom: 1,
+    viewportPanX: 0,
+    viewportPanY: 0,
+    viewportBaseW: 0,
+    viewportBaseH: 0,
     // Quilting Ruler working unit size (none, standard presets: 5", 6.5", 9.5", 15", or custom)
     rulerPreset: "9.5",
     lastActiveRulerPreset: "9.5",
@@ -2066,6 +2091,118 @@
 
   // Fit the preview canvas cleanly inside the preview frame while preserving exact
   // aspect ratio, so the top and right architectural dimension rulers hug it tightly.
+  function clampViewportPan() {
+    const baseW = state.viewportBaseW || 0;
+    const baseH = state.viewportBaseH || 0;
+    const z = state.viewportZoom || 1;
+    if (!baseW || !baseH) return;
+    const scaledW = baseW * z;
+    const scaledH = baseH * z;
+    if (z <= 1.001) {
+      state.viewportPanX = (baseW - scaledW) / 2;
+      state.viewportPanY = (baseH - scaledH) / 2;
+    } else {
+      state.viewportPanX = Math.max(baseW - scaledW, Math.min(0, state.viewportPanX));
+      state.viewportPanY = Math.max(baseH - scaledH, Math.min(0, state.viewportPanY));
+    }
+  }
+
+  function syncZoomControlUI() {
+    const z = state.viewportZoom || 1;
+    if (zoomFitBtn) {
+      zoomFitBtn.disabled = Math.abs(z - 1) < 0.005;
+    }
+    if (zoomOutBtn) zoomOutBtn.disabled = z <= 0.505;
+    if (zoomInBtn) zoomInBtn.disabled = z >= 7.99;
+    if (zoomPresetSelect) {
+      const pct = Math.round(z * 100);
+      const presets = ["0.5", "1", "1.5", "2", "4", "8"];
+      const matched = presets.find((p) => Math.abs(Number(p) - z) < 0.015);
+      let customOpt = zoomPresetSelect.querySelector('option[data-custom-zoom="true"]');
+      if (matched) {
+        if (customOpt) customOpt.remove();
+        zoomPresetSelect.value = matched;
+      } else {
+        if (!customOpt) {
+          customOpt = document.createElement("option");
+          customOpt.dataset.customZoom = "true";
+          zoomPresetSelect.appendChild(customOpt);
+        }
+        customOpt.value = String(z);
+        customOpt.textContent = `${pct}%`;
+        zoomPresetSelect.value = customOpt.value;
+      }
+    }
+    syncCanvasDragCursor();
+  }
+
+  function applyViewportTransform({ redrawRulers = true } = {}) {
+    clampViewportPan();
+    if (quiltCanvas) {
+      const z = state.viewportZoom || 1;
+      quiltCanvas.style.transform =
+        Math.abs(z - 1) < 0.001 && Math.abs(state.viewportPanX) < 0.5 && Math.abs(state.viewportPanY) < 0.5
+          ? ""
+          : `translate(${state.viewportPanX.toFixed(2)}px, ${state.viewportPanY.toFixed(2)}px) scale(${z})`;
+    }
+    syncZoomControlUI();
+    if (redrawRulers && state.image && !state.showingOriginal && state.layoutCellW > 0) {
+      const fp = computeFramePixels(state.cols, state.rows, state.layoutCellW, state.layoutCellH);
+      drawGraduatedEdgeRulers(state.cols, state.rows, state.layoutCellW, state.layoutCellH, fp);
+    }
+  }
+
+  let zoomRedrawTimer = 0;
+  function setViewportZoom(nextZoom, anchorClientX = null, anchorClientY = null) {
+    const oldZ = state.viewportZoom || 1;
+    const clampedZ = Math.max(0.5, Math.min(8.0, Number(nextZoom) || 1));
+    const baseW = state.viewportBaseW || (quiltViewportClip ? quiltViewportClip.clientWidth : 0);
+    const baseH = state.viewportBaseH || (quiltViewportClip ? quiltViewportClip.clientHeight : 0);
+
+    let ax = baseW / 2;
+    let ay = baseH / 2;
+    if (anchorClientX !== null && anchorClientY !== null && quiltViewportClip) {
+      const clipRect = quiltViewportClip.getBoundingClientRect();
+      if (clipRect.width > 0 && clipRect.height > 0) {
+        ax = Math.max(0, Math.min(clipRect.width, anchorClientX - clipRect.left));
+        ay = Math.max(0, Math.min(clipRect.height, anchorClientY - clipRect.top));
+      }
+    }
+
+    if (clampedZ <= 1.001) {
+      state.viewportZoom = clampedZ;
+      clampViewportPan();
+    } else {
+      const contentX = (ax - state.viewportPanX) / oldZ;
+      const contentY = (ay - state.viewportPanY) / oldZ;
+      state.viewportZoom = clampedZ;
+      state.viewportPanX = ax - contentX * clampedZ;
+      state.viewportPanY = ay - contentY * clampedZ;
+      clampViewportPan();
+    }
+
+    applyViewportTransform({ redrawRulers: true });
+    hideHoverCellHud();
+
+    // Debounced crisp internal buffer upgrade when zoomed above 125% (or back down to 100%)
+    if (zoomRedrawTimer) clearTimeout(zoomRedrawTimer);
+    zoomRedrawTimer = setTimeout(() => {
+      zoomRedrawTimer = 0;
+      if (state.image && !state.showingOriginal) renderQuilt();
+    }, 140);
+  }
+
+  function resetViewportZoom() {
+    state.viewportZoom = 1;
+    state.viewportPanX = 0;
+    state.viewportPanY = 0;
+    applyViewportTransform({ redrawRulers: false });
+  }
+
+  function hideHoverCellHud() {
+    if (hoverCellHud) hoverCellHud.hidden = true;
+  }
+
   function sizePreviewCanvas(canvasW, canvasH) {
     if (!canvasW || !canvasH || !canvasFrame) return;
     const isMobile = window.innerWidth <= 600;
@@ -2076,8 +2213,17 @@
     const maxViewportH = Math.round(window.innerHeight * (isMobile ? 0.52 : 0.64));
     const availH = Math.max(180, maxViewportH - rulerTopH);
     const scale = Math.min(availW / canvasW, availH / canvasH);
-    quiltCanvas.style.width = `${Math.max(60, Math.round(canvasW * scale))}px`;
-    quiltCanvas.style.height = `${Math.max(60, Math.round(canvasH * scale))}px`;
+    const cssW = Math.max(60, Math.round(canvasW * scale));
+    const cssH = Math.max(60, Math.round(canvasH * scale));
+    state.viewportBaseW = cssW;
+    state.viewportBaseH = cssH;
+    if (quiltViewportClip) {
+      quiltViewportClip.style.width = `${cssW}px`;
+      quiltViewportClip.style.height = `${cssH}px`;
+    }
+    quiltCanvas.style.width = `${cssW}px`;
+    quiltCanvas.style.height = `${cssH}px`;
+    applyViewportTransform({ redrawRulers: false });
   }
 
   // Returns the 2 closest palette indices [idx1, dist1, idx2, dist2] for (r, g, b) in O(K) time
@@ -2973,8 +3119,10 @@
     const cols = state.cols;
     const rows = state.rows;
 
-    // Pick a crisp display unit size so canvas stays sharp even for dense King-sized grids
-    const maxDim = Math.max(cols, rows) > 120 ? 1200 : 960;
+    // Pick a crisp display unit size so canvas stays sharp even for dense King-sized grids or deep zoom
+    const zoomBoost = state.viewportZoom > 1.25 ? Math.min(2.25, state.viewportZoom) : 1;
+    const baseMaxDim = Math.max(cols, rows) > 120 ? 1200 : 960;
+    const maxDim = Math.min(2200, Math.round(baseMaxDim * zoomBoost));
     const { cellW, cellH } = getCanvasUnitPixels(cols, rows, maxDim);
     const squarePx = Math.min(cellW, cellH);
     state.layoutCellW = cellW;
@@ -3003,6 +3151,7 @@
     updatePaintToolbarUI();
 
     if (state.showingOriginal) {
+      hideHoverCellHud();
       const { sx, sy, sw, sh } = getCroppedSourceRect();
       quiltCtx.drawImage(state.image, sx, sy, sw, sh, 0, 0, canvasW, canvasH);
       drawRuleOfThirdsOverlay(quiltCtx, canvasW, canvasH);
@@ -3053,12 +3202,12 @@
 
     ctx.save();
     ctx.lineCap = "butt";
-    // Soft light halo beneath warm terracotta quilting-ruler line so it reads on dark & light fabrics
-    ctx.strokeStyle = "rgba(255, 252, 245, 0.62)";
+    // Crisp Linen Chalk halo beneath Tailor's Marking Pin quilting-ruler line so it reads cleanly on dark & light fabrics
+    ctx.strokeStyle = "rgba(247, 248, 245, 0.68)";
     ctx.lineWidth = 2.6 * scale;
     traceLines();
 
-    ctx.strokeStyle = "rgba(184, 77, 44, 0.78)";
+    ctx.strokeStyle = "rgba(200, 62, 43, 0.82)";
     ctx.lineWidth = 1.25 * scale;
     traceLines();
     ctx.restore();
@@ -3066,15 +3215,18 @@
 
   function drawGraduatedEdgeRulers(cols, rows, cellW, cellH, fp) {
     if (!rulerTopCanvas || !rulerSideCanvas || !quiltCanvas) return;
-    const cssW = parseFloat(quiltCanvas.style.width) || quiltCanvas.clientWidth || 0;
-    const cssH = parseFloat(quiltCanvas.style.height) || quiltCanvas.clientHeight || 0;
-    if (cssW < 20 || cssH < 20 || !fp || !fp.totalW || !fp.totalH) return;
+    const baseW = state.viewportBaseW || parseFloat(quiltCanvas.style.width) || quiltCanvas.clientWidth || 0;
+    const baseH = state.viewportBaseH || parseFloat(quiltCanvas.style.height) || quiltCanvas.clientHeight || 0;
+    if (baseW < 20 || baseH < 20 || !fp || !fp.totalW || !fp.totalH) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const spec = computeQuiltingRulerSpec();
     const uDims = getUnitFinishedDims(Math.max(0.1, state.finishedSquareSize), state.gridLayout);
-    const scaleX = cssW / fp.totalW;
-    const scaleY = cssH / fp.totalH;
+    const z = state.viewportZoom || 1;
+    const panX = state.viewportPanX || 0;
+    const panY = state.viewportPanY || 0;
+    const scaleX = (baseW / fp.totalW) * z;
+    const scaleY = (baseH / fp.totalH) * z;
     const padX = fp.padPx * scaleX;
     const padY = fp.padPx * scaleY;
     const pxCellW = cellW * scaleX;
@@ -3082,7 +3234,7 @@
 
     // 1. Top Horizontal Graduated Quilting Ruler
     const topH = 26;
-    const topW = Math.round(cssW);
+    const topW = Math.round(baseW);
     if (rulerTopCanvas.width !== Math.round(topW * dpr) || rulerTopCanvas.height !== Math.round(topH * dpr)) {
       rulerTopCanvas.width = Math.round(topW * dpr);
       rulerTopCanvas.height = Math.round(topH * dpr);
@@ -3091,8 +3243,8 @@
     tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     tCtx.clearRect(0, 0, topW, topH);
 
-    // Baseline & outer end caps
-    tCtx.strokeStyle = "rgba(154, 145, 132, 0.6)";
+    // Baseline & visible viewport end caps
+    tCtx.strokeStyle = "rgba(82, 96, 112, 0.58)";
     tCtx.lineWidth = 1;
     tCtx.beginPath();
     tCtx.moveTo(0.5, topH - 0.5);
@@ -3103,13 +3255,14 @@
     tCtx.lineTo(topW - 0.5, topH);
     tCtx.stroke();
 
-    // Minor unit ticks along patchwork span
+    // Minor unit ticks along visible patchwork span
     if (pxCellW >= 4.5) {
-      tCtx.strokeStyle = "rgba(154, 145, 132, 0.48)";
+      tCtx.strokeStyle = "rgba(82, 96, 112, 0.45)";
       tCtx.beginPath();
       for (let c = 0; c <= cols; c++) {
         if (spec.stepCols >= 2 && c > 0 && c < cols && c % spec.stepCols === 0) continue;
-        const x = Math.round(padX + c * pxCellW) + 0.5;
+        const x = Math.round(panX + padX + c * pxCellW) + 0.5;
+        if (x < -1 || x > topW + 1) continue;
         tCtx.moveTo(x, topH - 4);
         tCtx.lineTo(x, topH);
       }
@@ -3122,15 +3275,16 @@
     const centerMaxX = topW / 2 + badgeW / 2;
     if (spec.stepCols >= 2) {
       const majorStepPx = spec.stepCols * pxCellW;
-      tCtx.strokeStyle = "rgba(184, 77, 44, 0.85)";
-      tCtx.fillStyle = "rgba(120, 108, 94, 0.92)";
+      tCtx.strokeStyle = "rgba(200, 62, 43, 0.88)";
+      tCtx.fillStyle = "rgba(16, 27, 41, 0.85)";
       tCtx.font = '600 9px "JetBrains Mono", ui-monospace, monospace';
       tCtx.textAlign = "center";
       tCtx.textBaseline = "bottom";
       let lastLabelX = -100;
       tCtx.beginPath();
       for (let c = spec.stepCols; c < cols; c += spec.stepCols) {
-        const x = Math.round(padX + c * pxCellW) + 0.5;
+        const x = Math.round(panX + padX + c * pxCellW) + 0.5;
+        if (x < -1 || x > topW + 1) continue;
         tCtx.moveTo(x, topH - 9);
         tCtx.lineTo(x, topH);
         const lbl = formatMeasure(c * uDims.w, state.unit);
@@ -3151,7 +3305,7 @@
 
     // 2. Right Vertical Graduated Quilting Ruler
     const sideW = 28;
-    const sideH = Math.round(cssH);
+    const sideH = Math.round(baseH);
     if (rulerSideCanvas.width !== Math.round(sideW * dpr) || rulerSideCanvas.height !== Math.round(sideH * dpr)) {
       rulerSideCanvas.width = Math.round(sideW * dpr);
       rulerSideCanvas.height = Math.round(sideH * dpr);
@@ -3160,7 +3314,7 @@
     sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     sCtx.clearRect(0, 0, sideW, sideH);
 
-    sCtx.strokeStyle = "rgba(154, 145, 132, 0.6)";
+    sCtx.strokeStyle = "rgba(82, 96, 112, 0.58)";
     sCtx.lineWidth = 1;
     sCtx.beginPath();
     sCtx.moveTo(0.5, 0.5);
@@ -3172,11 +3326,12 @@
     sCtx.stroke();
 
     if (pxCellH >= 4.5) {
-      sCtx.strokeStyle = "rgba(154, 145, 132, 0.48)";
+      sCtx.strokeStyle = "rgba(82, 96, 112, 0.45)";
       sCtx.beginPath();
       for (let r = 0; r <= rows; r++) {
         if (spec.stepRows >= 2 && r > 0 && r < rows && r % spec.stepRows === 0) continue;
-        const y = Math.round(padY + r * pxCellH) + 0.5;
+        const y = Math.round(panY + padY + r * pxCellH) + 0.5;
+        if (y < -1 || y > sideH + 1) continue;
         sCtx.moveTo(0, y);
         sCtx.lineTo(4, y);
       }
@@ -3188,15 +3343,16 @@
     const centerMaxY = sideH / 2 + badgeH / 2;
     if (spec.stepRows >= 2) {
       const majorStepPy = spec.stepRows * pxCellH;
-      sCtx.strokeStyle = "rgba(184, 77, 44, 0.85)";
-      sCtx.fillStyle = "rgba(120, 108, 94, 0.92)";
+      sCtx.strokeStyle = "rgba(200, 62, 43, 0.88)";
+      sCtx.fillStyle = "rgba(16, 27, 41, 0.85)";
       sCtx.font = '600 9px "JetBrains Mono", ui-monospace, monospace';
       sCtx.textAlign = "center";
       sCtx.textBaseline = "bottom";
       let lastLabelY = -100;
       sCtx.beginPath();
       for (let r = spec.stepRows; r < rows; r += spec.stepRows) {
-        const y = Math.round(padY + r * pxCellH) + 0.5;
+        const y = Math.round(panY + padY + r * pxCellH) + 0.5;
+        if (y < -1 || y > sideH + 1) continue;
         sCtx.moveTo(0, y);
         sCtx.lineTo(9, y);
         const lbl = formatMeasure(r * uDims.h, state.unit);
@@ -4065,6 +4221,8 @@
 
       computeSquareAverages();
       renderPaletteSwatches();
+      resetViewportZoom();
+      hideHoverCellHud();
       renderQuilt();
 
       if (restore) {
@@ -4097,7 +4255,10 @@
     closeSwatchPopover();
     closeMathPropsPopover();
     closeHarmonyPopover();
+    closeExportMorePopover();
     closeCropStage();
+    resetViewportZoom();
+    hideHoverCellHud();
     setPaintMode(false);
     setPanMode(false);
     clearActiveDraft();
@@ -4139,6 +4300,8 @@
       syncGridLayoutUI();
       computeSquareAverages();
       renderPaletteSwatches();
+      resetViewportZoom();
+      hideHoverCellHud();
       renderQuilt();
       recordHistory(`Imported image (${derivePatternTitle(file.name)})`);
     };
@@ -4212,6 +4375,8 @@
 
       computeSquareAverages();
       renderPaletteSwatches();
+      resetViewportZoom();
+      hideHoverCellHud();
       setPaintSize(1);
       setPaintMode(true, "color");
       resetHistory("Started blank quilt");
@@ -4747,6 +4912,8 @@
       }
       computeSquareAverages();
       renderPaletteSwatches();
+      resetViewportZoom();
+      hideHoverCellHud();
       renderQuilt();
     } finally {
       state.isRestoringHistory = false;
@@ -5865,14 +6032,31 @@
 
   // --- Boutique Printable PDF Pattern Booklet Export ---
 
+  const PDF_THEME = {
+    bg: [247, 248, 245], // #f7f8f5 Linen Chalk
+    surface: [255, 255, 255],
+    surfaceSubtle: [241, 243, 238], // #f1f3ee
+    surfaceMuted: [230, 233, 226], // #e6e9e2
+    ink: [16, 27, 41], // #101b29 Sumi Indigo
+    textBody: [42, 54, 68],
+    textMuted: [82, 96, 112], // #526070
+    border: [207, 214, 204], // #cfd6cc
+    borderSubtle: [226, 230, 222],
+    borderStrong: [155, 167, 180], // #9ba7b4
+    accent: [29, 78, 137], // #1d4e89 Puget Cobalt
+    accentSoft: [234, 241, 249], // #eaf1f9
+    accentBorder: [182, 204, 229], // #b6cce5
+    signal: [200, 62, 43], // #c83e2b Tailor's Marking Pin
+  };
+
   let cachedPdfFonts = null;
 
   async function loadPdfFonts() {
     if (cachedPdfFonts) return cachedPdfFonts;
     const files = [
-      { key: "serif", path: "fonts/DMSerifDisplay-Regular.ttf", vfs: "DMSerifDisplay-Regular.ttf", family: "DMSerif", style: "normal" },
-      { key: "sansReg", path: "fonts/PlusJakartaSans-Regular.ttf", vfs: "PlusJakartaSans-Regular.ttf", family: "Jakarta", style: "normal" },
-      { key: "sansBold", path: "fonts/PlusJakartaSans-Bold.ttf", vfs: "PlusJakartaSans-Bold.ttf", family: "Jakarta", style: "bold" },
+      { key: "display", path: "fonts/BricolageGrotesque-ExtraBold.ttf", vfs: "BricolageGrotesque-ExtraBold.ttf", family: "Bricolage", style: "normal" },
+      { key: "sansReg", path: "fonts/IBMPlexSans-Regular.ttf", vfs: "IBMPlexSans-Regular.ttf", family: "IBMPlex", style: "normal" },
+      { key: "sansBold", path: "fonts/IBMPlexSans-Bold.ttf", vfs: "IBMPlexSans-Bold.ttf", family: "IBMPlex", style: "bold" },
       { key: "mono", path: "fonts/JetBrainsMono-SemiBold.ttf", vfs: "JetBrainsMono-SemiBold.ttf", family: "JetMono", style: "bold" },
     ];
     try {
@@ -5905,7 +6089,7 @@
       const img = new Image();
       img.onload = () => {
         const size = 192;
-        const r = 36;
+        const r = 8;
         const c = document.createElement("canvas");
         c.width = size;
         c.height = size;
@@ -5921,8 +6105,13 @@
         ctx.lineTo(0, r);
         ctx.quadraticCurveTo(0, 0, r, 0);
         ctx.closePath();
+        ctx.save();
         ctx.clip();
         ctx.drawImage(img, 0, 0, size, size);
+        ctx.restore();
+        ctx.strokeStyle = "#101b29";
+        ctx.lineWidth = 6;
+        ctx.stroke();
         cachedBrandIconDataUrl = c.toDataURL("image/png");
         resolve(cachedBrandIconDataUrl);
       };
@@ -5933,19 +6122,19 @@
 
   function registerPdfFonts(doc, fontList) {
     if (!fontList) {
-      return { serif: "times", sans: "helvetica", mono: "courier" };
+      return { serif: "helvetica", display: "helvetica", sans: "helvetica", mono: "courier" };
     }
     fontList.forEach((f) => {
       doc.addFileToVFS(f.vfs, f.base64);
       doc.addFont(f.vfs, f.family, f.style);
-      if (f.family === "DMSerif") {
+      if (f.family === "Bricolage") {
         doc.addFont(f.vfs, f.family, "bold");
       }
       if (f.family === "JetMono") {
         doc.addFont(f.vfs, f.family, "normal");
       }
     });
-    return { serif: "DMSerif", sans: "Jakarta", mono: "JetMono" };
+    return { serif: "Bricolage", display: "Bricolage", sans: "IBMPlex", mono: "JetMono" };
   }
 
   function formatPdfMeasure(value, unit) {
@@ -6004,7 +6193,7 @@
     return null;
   }
 
-  function drawPressArrow(doc, x, y, width, pointRight, color = [90, 82, 72]) {
+  function drawPressArrow(doc, x, y, width, pointRight, color = PDF_THEME.textMuted) {
     doc.setDrawColor(color[0], color[1], color[2]);
     doc.setLineWidth(0.014);
     const x1 = x;
@@ -6023,14 +6212,14 @@
   function drawCodeBadge(doc, fonts, x, y, w, h, code, r, g, b, patternDataUrl = null) {
     if (patternDataUrl) {
       doc.addImage(patternDataUrl, "JPEG", x, y, w, h);
-      doc.setDrawColor(120, 112, 102);
+      doc.setDrawColor(...PDF_THEME.borderStrong);
       doc.setLineWidth(0.008);
       doc.rect(x, y, w, h, "S");
       // High-contrast centered pill for the fabric letter code over printed fabrics
       const pillW = Math.min(w * 0.62, 0.2);
       const pillH = Math.min(h * 0.66, 0.16);
-      doc.setFillColor(28, 25, 20);
-      doc.roundedRect(x + (w - pillW) / 2, y + (h - pillH) / 2, pillW, pillH, 0.03, 0.03, "F");
+      doc.setFillColor(...PDF_THEME.ink);
+      doc.roundedRect(x + (w - pillW) / 2, y + (h - pillH) / 2, pillW, pillH, 0.02, 0.02, "F");
       doc.setTextColor(255, 255, 255);
       doc.setFont(fonts.mono, "bold");
       doc.setFontSize(7.6);
@@ -6038,11 +6227,11 @@
       return;
     }
     doc.setFillColor(r, g, b);
-    doc.setDrawColor(120, 112, 102);
+    doc.setDrawColor(...PDF_THEME.borderStrong);
     doc.setLineWidth(0.008);
-    doc.roundedRect(x, y, w, h, 0.04, 0.04, "FD");
+    doc.roundedRect(x, y, w, h, 0.02, 0.02, "FD");
     const isLight = luminance(r, g, b) > 145;
-    doc.setTextColor(isLight ? 28 : 255, isLight ? 25 : 255, isLight ? 20 : 255);
+    doc.setTextColor(isLight ? PDF_THEME.ink[0] : 255, isLight ? PDF_THEME.ink[1] : 255, isLight ? PDF_THEME.ink[2] : 255);
     doc.setFont(fonts.mono, "bold");
     doc.setFontSize(8.5);
     doc.text(code, x + w / 2, y + h * 0.68, { align: "center" });
@@ -6058,14 +6247,14 @@
   }
 
   function drawWofCuttingDiagram(doc, fonts, x, y, w, cutMeasureStr, wofMeasureStr, sqPerStrip) {
-    // Open editorial section (no heavy outer box — clean hairline top rule + airy whitespace)
-    doc.setDrawColor(215, 206, 191);
-    doc.setLineWidth(0.01);
+    // Open architectural section (crisp Sumi Indigo top rule + airy whitespace)
+    doc.setDrawColor(...PDF_THEME.ink);
+    doc.setLineWidth(0.016);
     doc.line(x, y, x + w, y);
 
-    doc.setFont(fonts.serif, "normal");
+    doc.setFont(fonts.display, "bold");
     doc.setFontSize(12.5);
-    doc.setTextColor(34, 31, 26);
+    doc.setTextColor(...PDF_THEME.ink);
     doc.text("How to Cut from Yardage", x, y + 0.24);
 
     // Two clean side-by-side step callouts (never wraps past edge!)
@@ -6086,22 +6275,22 @@
     // Step 1
     doc.setFont(fonts.mono, "bold");
     doc.setFontSize(7.5);
-    doc.setTextColor(184, 77, 44);
+    doc.setTextColor(...PDF_THEME.accent);
     doc.text("01", x, y + 0.44);
     doc.setFont(fonts.sans, "normal");
     doc.setFontSize(8);
-    doc.setTextColor(70, 65, 58);
+    doc.setTextColor(...PDF_THEME.textBody);
     doc.text(s1Lines, x + 0.24, y + 0.44);
 
     // Step 2
     const c2X = x + colW + colGap;
     doc.setFont(fonts.mono, "bold");
     doc.setFontSize(7.5);
-    doc.setTextColor(184, 77, 44);
+    doc.setTextColor(...PDF_THEME.accent);
     doc.text("02", c2X, y + 0.44);
     doc.setFont(fonts.sans, "normal");
     doc.setFontSize(8);
-    doc.setTextColor(70, 65, 58);
+    doc.setTextColor(...PDF_THEME.textBody);
     doc.text(s2Lines, c2X + 0.24, y + 0.44);
 
     // Proportional horizontal fabric strip diagram
@@ -6112,8 +6301,8 @@
     const selvW = 0.24;
 
     // Left selvage
-    doc.setFillColor(232, 225, 214);
-    doc.setDrawColor(175, 166, 152);
+    doc.setFillColor(...PDF_THEME.surfaceMuted);
+    doc.setDrawColor(...PDF_THEME.borderStrong);
     doc.setLineWidth(0.008);
     doc.rect(sx, sy, selvW, sh, "FD");
 
@@ -6123,34 +6312,34 @@
     const boxW = usableW / numBoxes;
     for (let i = 0; i < numBoxes; i++) {
       const bx = sx + selvW + i * boxW;
-      doc.setFillColor(i === 0 ? 243 : 250, i === 0 ? 221 : 247, i === 0 ? 210 : 240);
-      doc.setDrawColor(184, 77, 44);
+      doc.setFillColor(...(i === 0 ? PDF_THEME.accentSoft : PDF_THEME.bg));
+      doc.setDrawColor(...PDF_THEME.accent);
       doc.setLineWidth(0.008);
       doc.rect(bx, sy, boxW, sh, "FD");
     }
 
     // Right selvage
-    doc.setFillColor(232, 225, 214);
-    doc.setDrawColor(175, 166, 152);
+    doc.setFillColor(...PDF_THEME.surfaceMuted);
+    doc.setDrawColor(...PDF_THEME.borderStrong);
     doc.rect(sx + sw - selvW, sy, selvW, sh, "FD");
 
-    // Dashed rotary cut marks on first square
-    doc.setDrawColor(184, 77, 44);
+    // Dashed Tailor's Marking Pin rotary cut marks on first square
+    doc.setDrawColor(...PDF_THEME.signal);
     doc.setLineWidth(0.012);
     doc.setLineDashPattern([0.04, 0.03], 0);
     doc.line(sx + selvW, sy - 0.06, sx + selvW, sy + sh + 0.06);
     doc.line(sx + selvW + boxW, sy - 0.06, sx + selvW + boxW, sy + sh + 0.06);
     doc.setLineDashPattern([], 0);
 
-    // Crisp dimension labels
+    // Crisp dimension label
     doc.setFont(fonts.mono, "bold");
     doc.setFontSize(7.2);
-    doc.setTextColor(184, 77, 44);
+    doc.setTextColor(...PDF_THEME.accent);
     doc.text(cutMeasureStr, sx + selvW + boxW / 2, sy + sh / 2 + 0.035, { align: "center" });
 
     // Bracket line beneath usable WOF
     const brY = sy + sh + 0.1;
-    doc.setDrawColor(150, 142, 130);
+    doc.setDrawColor(...PDF_THEME.borderStrong);
     doc.setLineWidth(0.007);
     doc.line(sx + selvW, brY, sx + sw - selvW, brY);
     doc.line(sx + selvW, brY - 0.03, sx + selvW, brY + 0.03);
@@ -6158,55 +6347,55 @@
 
     doc.setFont(fonts.sans, "normal");
     doc.setFontSize(7.2);
-    doc.setTextColor(108, 100, 88);
+    doc.setTextColor(...PDF_THEME.textMuted);
     doc.text("Selvage", sx + selvW / 2, brY + 0.13, { align: "center" });
-    doc.text(`Usable Width of Fabric (${wofMeasureStr}) \u00b7 ${sqPerStrip} squares per strip`, sx + sw / 2, brY + 0.13, { align: "center" });
+    doc.text(`Usable Width of Fabric (${wofMeasureStr}) \u2014 ${sqPerStrip} squares per strip`, sx + sw / 2, brY + 0.13, { align: "center" });
     doc.text("Selvage", sx + sw - selvW / 2, brY + 0.13, { align: "center" });
 
     return brY + 0.24 - y;
   }
 
   function drawNestingDiagram(doc, fonts, x, y, w, h) {
-    doc.setFillColor(250, 248, 244);
-    doc.setDrawColor(215, 206, 191);
-    doc.setLineWidth(0.01);
-    doc.roundedRect(x, y, w, h, 0.06, 0.06, "FD");
+    doc.setFillColor(...PDF_THEME.bg);
+    doc.setDrawColor(...PDF_THEME.ink);
+    doc.setLineWidth(0.011);
+    doc.roundedRect(x, y, w, h, 0.02, 0.02, "FD");
 
     doc.setFont(fonts.sans, "bold");
     doc.setFontSize(8.2);
-    doc.setTextColor(34, 31, 26);
+    doc.setTextColor(...PDF_THEME.ink);
     doc.text("Nesting Seams", x + w / 2, y + 0.2, { align: "center" });
 
-    // Top row (Odd -> pressed LEFT)
+    // Top row (Odd -> pressed LEFT in Puget Cobalt)
     const midX = x + w / 2;
     const r1Y = y + 0.42;
-    doc.setDrawColor(58, 107, 124);
+    doc.setDrawColor(...PDF_THEME.accent);
     doc.setLineWidth(0.022);
     doc.line(x + 0.22, r1Y, midX - 0.02, r1Y);
     doc.line(midX + 0.02, r1Y, x + w - 0.22, r1Y);
     // Seam allowance folded left
     doc.line(midX, r1Y, midX - 0.2, r1Y + 0.09);
-    drawPressArrow(doc, x + 0.24, r1Y - 0.09, 0.26, false, [58, 107, 124]);
+    drawPressArrow(doc, x + 0.24, r1Y - 0.09, 0.26, false, PDF_THEME.accent);
     doc.setFont(fonts.sans, "normal");
     doc.setFontSize(6.8);
-    doc.setTextColor(58, 107, 124);
+    doc.setTextColor(...PDF_THEME.accent);
     doc.text("Odd row (press L)", x + w - 0.22, r1Y - 0.06, { align: "right" });
 
-    // Bottom row (Even -> pressed RIGHT)
+    // Bottom row (Even -> pressed RIGHT in Marking Pin signal red)
     const r2Y = y + 0.72;
-    doc.setDrawColor(184, 77, 44);
+    doc.setDrawColor(...PDF_THEME.signal);
     doc.setLineWidth(0.022);
     doc.line(x + 0.22, r2Y, midX - 0.02, r2Y);
     doc.line(midX + 0.02, r2Y, x + w - 0.22, r2Y);
     // Seam allowance folded right
     doc.line(midX, r2Y, midX + 0.2, r2Y - 0.09);
-    drawPressArrow(doc, x + w - 0.5, r2Y + 0.11, 0.26, true, [184, 77, 44]);
-    doc.setTextColor(184, 77, 44);
+    drawPressArrow(doc, x + w - 0.5, r2Y + 0.11, 0.26, true, PDF_THEME.signal);
+    doc.setTextColor(...PDF_THEME.signal);
     doc.text("Even row (press R)", x + 0.22, r2Y + 0.14);
 
     doc.setFont(fonts.sans, "normal");
     doc.setFontSize(6.8);
-    doc.setTextColor(108, 100, 88);
+    doc.setTextColor(...PDF_THEME.textMuted);
     doc.text("Opposing folds lock corners flat", midX, y + h - 0.08, { align: "center" });
   }
 
@@ -6226,8 +6415,8 @@
     for (let r = 0; r < rowChunks; r++) {
       for (let c = 0; c < colChunks; c++) {
         const isCurrent = r === activeRc && c === activeCc;
-        doc.setFillColor(isCurrent ? 184 : 239, isCurrent ? 77 : 233, isCurrent ? 44 : 223);
-        doc.setDrawColor(120, 112, 102);
+        doc.setFillColor(...(isCurrent ? PDF_THEME.accent : PDF_THEME.surfaceMuted));
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineWidth(0.008);
         doc.rect(ox + c * cw, oy + r * ch, cw, ch, "FD");
         if (isCurrent) {
@@ -6238,7 +6427,7 @@
         }
       }
     }
-    doc.setDrawColor(34, 31, 26);
+    doc.setDrawColor(...PDF_THEME.ink);
     doc.setLineWidth(0.014);
     doc.rect(ox, oy, w, h, "S");
   }
@@ -6372,24 +6561,23 @@
       });
 
       const drawRunningHeader = (sectionNumStr, sectionLabel) => {
-        // Warm pill eyebrow
-        doc.setFillColor(246, 242, 235);
-        doc.setDrawColor(223, 214, 199);
+        doc.setFillColor(...PDF_THEME.accentSoft);
+        doc.setDrawColor(...PDF_THEME.accentBorder);
         doc.setLineWidth(0.008);
-        doc.roundedRect(margin, 0.42, 2.32, 0.24, 0.05, 0.05, "FD");
+        doc.roundedRect(margin, 0.42, 2.38, 0.24, 0.02, 0.02, "FD");
 
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(7.2);
-        doc.setTextColor(184, 77, 44);
-        doc.text(`${sectionNumStr} \u00b7 ${sectionLabel}`, margin + 0.1, 0.58);
+        doc.setTextColor(...PDF_THEME.accent);
+        doc.text(`${sectionNumStr} / ${sectionLabel}`, margin + 0.1, 0.58);
 
         doc.setFont(fonts.sans, "bold");
-        doc.setFontSize(7.5);
-        doc.setTextColor(135, 127, 115);
-        doc.text(fitSingleLine(doc, title.toUpperCase(), contentW - 2.5), pageW - margin, 0.58, { align: "right" });
+        doc.setFontSize(7.8);
+        doc.setTextColor(...PDF_THEME.textMuted);
+        doc.text(fitSingleLine(doc, title, contentW - 2.55), pageW - margin, 0.58, { align: "right" });
 
-        doc.setDrawColor(228, 221, 210);
-        doc.setLineWidth(0.008);
+        doc.setDrawColor(...PDF_THEME.ink);
+        doc.setLineWidth(0.012);
         doc.line(margin, 0.74, pageW - margin, 0.74);
       };
 
@@ -6401,12 +6589,11 @@
         tags: 6,
       };
 
-      // ================= PAGE 1: BOUTIQUE MAGAZINE COVER =================
-      // Subtle warm header band
-      doc.setFillColor(246, 242, 235);
+      // ================= PAGE 1: STUDIO WORKBENCH COVER =================
+      doc.setFillColor(...PDF_THEME.bg);
       doc.rect(0, 0, pageW, 1.95, "F");
-      doc.setDrawColor(223, 214, 199);
-      doc.setLineWidth(0.01);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.022);
       doc.line(0, 1.95, pageW, 1.95);
 
       // Patchwork quilt-star brand icon on cover
@@ -6419,52 +6606,52 @@
 
       const eyebrowX = brandIconDataUrl ? embX + embSize + 0.14 : embX;
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(184, 77, 44);
-      doc.text("MIRIAM'S QUILTCASTER  \u00b7  CUSTOM PIXEL QUILT PATTERN", eyebrowX, 0.7);
+      doc.setFontSize(8.4);
+      doc.setTextColor(...PDF_THEME.accent);
+      doc.text("Miriam's Quiltcaster / Custom Pixel Quilt Pattern", eyebrowX, 0.7);
 
-      // Editorial Serif Title
-      doc.setFont(fonts.serif, "normal");
-      doc.setFontSize(26);
-      doc.setTextColor(34, 31, 26);
+      // Bold Bricolage Grotesque Title
+      doc.setFont(fonts.display, "bold");
+      doc.setFontSize(25);
+      doc.setTextColor(...PDF_THEME.ink);
       const titleLines = doc.splitTextToSize(title, contentW);
       doc.text(titleLines[0], margin, 1.18);
 
       doc.setFont(fonts.sans, "normal");
-      doc.setFontSize(10);
-      doc.setTextColor(108, 100, 88);
+      doc.setFontSize(9.8);
+      doc.setTextColor(...PDF_THEME.textMuted);
       const unitsSummary = hasHsts
         ? `${solidCellsTotal.toLocaleString()} Squares + ${state.hstCount.toLocaleString()} HSTs`
         : `${(cols * rows).toLocaleString()} Squares`;
-      const subSummary = `Finished Quilt: ${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}   \u00b7   ${unitsSummary}   \u00b7   ${activeColors.length} Solid Fabrics`;
-      doc.text(subSummary, margin, 1.48);
+      const subSummary = `Finished Quilt: ${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}   /   ${unitsSummary}   /   ${activeColors.length} Solid Fabrics`;
+      doc.text(fitSingleLine(doc, subSummary, contentW), margin, 1.48);
 
-      // Terracotta accent rule
-      doc.setDrawColor(184, 77, 44);
-      doc.setLineWidth(0.025);
-      doc.line(margin, 1.66, margin + 0.85, 1.66);
+      // Puget Cobalt registration accent rule
+      doc.setDrawColor(...PDF_THEME.accent);
+      doc.setLineWidth(0.028);
+      doc.line(margin, 1.66, margin + 0.9, 1.66);
 
       // Clean 6-stat specification ribbon
       const specY = 2.15;
       const specH = 0.96;
-      doc.setFillColor(252, 250, 247);
-      doc.setDrawColor(223, 214, 199);
-      doc.setLineWidth(0.01);
-      doc.roundedRect(margin, specY, contentW, specH, 0.07, 0.07, "FD");
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.012);
+      doc.roundedRect(margin, specY, contentW, specH, 0.02, 0.02, "FD");
 
       const coverStats = [
-        ["FINISHED QUILT", `${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}`],
-        ["GRID DIMENSIONS", `${cols} cols \u00d7 ${rows} rows`],
-        ["FINISHED UNIT", `${formatPdfMeasure(finished, unit)} \u00d7 ${formatPdfMeasure(finished, unit)}`],
+        ["Finished quilt", `${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}`],
+        ["Grid dimensions", `${cols} cols \u00d7 ${rows} rows`],
+        ["Finished unit", `${formatPdfMeasure(finished, unit)} \u00d7 ${formatPdfMeasure(finished, unit)}`],
         [
-          hasHsts ? "CUT SIZES (SQ / HST)" : "CUT SQUARE SIZE",
+          hasHsts ? "Cut sizes (sq / HST)" : "Cut square size",
           hasHsts
-            ? `${formatPdfMeasure(cutSize, unit)} sq \u00b7 ${formatPdfMeasure(hstCutSize, unit)} HST`
+            ? `${formatPdfMeasure(cutSize, unit)} sq, ${formatPdfMeasure(hstCutSize, unit)} HST`
             : `${formatPdfMeasure(cutSize, unit)} \u00d7 ${formatPdfMeasure(cutSize, unit)}`,
         ],
-        ["SEAM ALLOWANCE", formatPdfMeasure(seam, unit)],
+        ["Seam allowance", formatPdfMeasure(seam, unit)],
         [
-          hasRulerGuides ? "ASSEMBLY / RULER" : "ASSEMBLY STYLE",
+          hasRulerGuides ? "Assembly & ruler" : "Assembly style",
           isBlockMode
             ? hasRulerGuides
               ? `${blockDimsLabel} Blocks (${rulerSpec.rulerLabel} ruler)`
@@ -6482,13 +6669,13 @@
         const sx = margin + 0.18 + c * specColW;
         const sy = specY + 0.25 + r * 0.44;
         doc.setFont(fonts.sans, "bold");
-        doc.setFontSize(6.8);
-        doc.setTextColor(135, 127, 115);
+        doc.setFontSize(7.2);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(lbl, sx, sy);
         doc.setFont(fonts.sans, "bold");
-        doc.setFontSize(10);
-        doc.setTextColor(34, 31, 26);
-        doc.text(val, sx, sy + 0.17);
+        doc.setFontSize(9.8);
+        doc.setTextColor(...PDF_THEME.ink);
+        doc.text(fitSingleLine(doc, val, specColW - 0.26), sx, sy + 0.17);
       });
 
       // Spacious Gallery-Framed Hero Mockup
@@ -6508,25 +6695,25 @@
       const imgX = margin + (contentW - drawW) / 2;
       const imgY = heroTop + (heroAvailH - drawH) / 2;
 
-      // Gallery mat frame
-      doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(210, 200, 184);
-      doc.setLineWidth(0.014);
-      doc.roundedRect(imgX - 0.1, imgY - 0.1, drawW + 0.2, drawH + 0.2, 0.05, 0.05, "FD");
+      // Crisp Sumi Indigo gallery mat frame
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.016);
+      doc.roundedRect(imgX - 0.1, imgY - 0.1, drawW + 0.2, drawH + 0.2, 0.02, 0.02, "FD");
       doc.addImage(mockup.dataUrl, "PNG", imgX, imgY, drawW, drawH);
 
-      // Bottom Cover Strip: Left = Grayscale Value Check (B3) | Right = Clickable Table of Contents (A4)
+      // Bottom Cover Strip: Left = Grayscale Value Check | Right = Clickable Table of Contents
       const stripY = pageH - 0.55 - bottomStripH;
       const valCardW = 2.65;
-      doc.setFillColor(246, 242, 235);
-      doc.setDrawColor(223, 214, 199);
-      doc.setLineWidth(0.01);
-      doc.roundedRect(margin, stripY, valCardW, bottomStripH, 0.07, 0.07, "FD");
+      doc.setFillColor(...PDF_THEME.bg);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.012);
+      doc.roundedRect(margin, stripY, valCardW, bottomStripH, 0.02, 0.02, "FD");
 
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(7.5);
-      doc.setTextColor(34, 31, 26);
-      doc.text("VALUE & CONTRAST CHECK", margin + 0.14, stripY + 0.22);
+      doc.setFontSize(7.8);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text("Value & Contrast Check", margin + 0.14, stripY + 0.22);
 
       // Fit grayscale thumbnail inside value card
       const gMaxW = 1.15;
@@ -6537,14 +6724,14 @@
         gh = gMaxH;
         gw = gh * imgAspect;
       }
-      doc.setDrawColor(160, 152, 140);
+      doc.setDrawColor(...PDF_THEME.borderStrong);
       doc.setLineWidth(0.008);
       doc.rect(margin + 0.14, stripY + 0.32, gw, gh, "S");
       doc.addImage(grayMockup.dataUrl, "PNG", margin + 0.14, stripY + 0.32, gw, gh);
 
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(7.2);
-      doc.setTextColor(108, 100, 88);
+      doc.setTextColor(...PDF_THEME.textMuted);
       const valNotes = doc.splitTextToSize(
         "Viewing your quilt in grayscale confirms light/dark value contrast when swapping fabrics.",
         valCardW - gw - 0.36
@@ -6554,20 +6741,21 @@
       // Right card placeholder coords for Interactive TOC (filled once exact page numbers are known)
       const tocX = margin + valCardW + 0.2;
       const tocW = contentW - valCardW - 0.2;
-      doc.setFillColor(252, 250, 247);
-      doc.setDrawColor(223, 214, 199);
-      doc.roundedRect(tocX, stripY, tocW, bottomStripH, 0.07, 0.07, "FD");
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.012);
+      doc.roundedRect(tocX, stripY, tocW, bottomStripH, 0.02, 0.02, "FD");
 
-      // ================= PAGE 2: 01 · MATERIALS, CUTTING & SCALE CHECK =================
+      // ================= PAGE 2: 01 / MATERIALS, CUTTING & SCALE CHECK =================
       doc.addPage();
       sectionPages.cutting = doc.getNumberOfPages();
       let curY = 1.05;
 
       const drawCuttingPageHeader = (isCont) => {
-        drawRunningHeader("01", "MATERIALS & CUTTING");
-        doc.setFont(fonts.serif, "normal");
+        drawRunningHeader("01", "Materials & Cutting");
+        doc.setFont(fonts.display, "bold");
         doc.setFontSize(18);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(
           isCont ? "Materials & WOF Cutting Chart (cont.)" : "Fabric Requirements & Cutting Chart",
           margin,
@@ -6578,7 +6766,7 @@
         if (!isCont) {
           doc.setFont(fonts.sans, "normal");
           doc.setFontSize(8.6);
-          doc.setTextColor(108, 100, 88);
+          doc.setTextColor(...PDF_THEME.textMuted);
           const cutIntroLines = doc.splitTextToSize(
             hasHsts
               ? `Cut ${formatPdfMeasure(cutSize, unit)} solid squares and ${formatPdfMeasure(hstCutSize, unit)} HST starter squares (2-at-a-time method: pair 2 starter squares RST, draw diagonal, sew ${formatPdfMeasure(seam, unit)} on both sides, cut on line & square up to ${formatPdfMeasure(cutSize, unit)}). Includes +10% buffer on ${formatPdfMeasure(wof, unit)} WOF.`
@@ -6594,11 +6782,11 @@
             doc.setFontSize(7.8);
             const precutLines = doc.splitTextToSize(precutMsg, contentW - 0.24);
             const bannerH = precutLines.length * 0.145 + 0.13;
-            doc.setFillColor(251, 243, 238);
-            doc.setDrawColor(228, 192, 176);
+            doc.setFillColor(...PDF_THEME.accentSoft);
+            doc.setDrawColor(...PDF_THEME.accentBorder);
             doc.setLineWidth(0.008);
-            doc.roundedRect(margin, curY, contentW, bannerH, 0.05, 0.05, "FD");
-            doc.setTextColor(184, 77, 44);
+            doc.roundedRect(margin, curY, contentW, bannerH, 0.02, 0.02, "FD");
+            doc.setTextColor(...PDF_THEME.accent);
             doc.text(precutLines, margin + 0.12, curY + 0.17);
             curY += bannerH + 0.09;
           } else {
@@ -6608,22 +6796,22 @@
           curY += 0.1;
         }
 
-        // Editorial light table header (warm parchment band + crisp bottom rule)
-        doc.setFillColor(239, 233, 223);
+        // Crisp Selvage Mist table header with Sumi Indigo bottom rule
+        doc.setFillColor(...PDF_THEME.surfaceMuted);
         doc.rect(margin, curY, contentW, 0.28, "F");
-        doc.setDrawColor(34, 31, 26);
-        doc.setLineWidth(0.012);
+        doc.setDrawColor(...PDF_THEME.ink);
+        doc.setLineWidth(0.016);
         doc.line(margin, curY + 0.28, margin + contentW, curY + 0.28);
         doc.setFont(fonts.sans, "bold");
-        doc.setFontSize(7.2);
-        doc.setTextColor(92, 84, 73);
-        doc.text("CODE", margin + 0.08, curY + 0.18);
-        doc.text("SWATCH", margin + 0.58, curY + 0.18);
-        doc.text("TAPE FABRIC", margin + 1.14, curY + 0.18);
-        doc.text("COLOR NAME", margin + 2.12, curY + 0.18);
-        doc.text(hasHsts ? "CUT PIECES" : "SQUARES", margin + 3.75, curY + 0.18, { align: "right" });
-        doc.text(hasHsts ? "WOF CUTTING STRIPS" : `CUTTING (${formatPdfMeasure(cutSize, unit)} STRIPS)`, margin + 3.92, curY + 0.18);
-        doc.text("NEED", margin + contentW - 0.1, curY + 0.18, { align: "right" });
+        doc.setFontSize(7.5);
+        doc.setTextColor(...PDF_THEME.ink);
+        doc.text("Code", margin + 0.08, curY + 0.18);
+        doc.text("Swatch", margin + 0.58, curY + 0.18);
+        doc.text("Tape fabric", margin + 1.14, curY + 0.18);
+        doc.text("Color name", margin + 2.12, curY + 0.18);
+        doc.text(hasHsts ? "Cut pieces" : "Squares", margin + 3.75, curY + 0.18, { align: "right" });
+        doc.text(hasHsts ? "WOF cutting strips" : `Cutting (${formatPdfMeasure(cutSize, unit)} strips)`, margin + 3.92, curY + 0.18);
+        doc.text("Need", margin + contentW - 0.1, curY + 0.18, { align: "right" });
         curY += 0.31;
       };
 
@@ -6638,25 +6826,25 @@
         }
 
         if (idx % 2 === 1) {
-          doc.setFillColor(248, 245, 239);
+          doc.setFillColor(...PDF_THEME.bg);
           doc.rect(margin, curY, contentW, cutRowH, "F");
         }
 
         drawCodeBadge(doc, fonts, margin + 0.08, curY + 0.09, 0.36, 0.24, c.code, c.r, c.g, c.b, c.patternDataUrl);
 
         doc.setFillColor(c.r, c.g, c.b);
-        doc.setDrawColor(140, 132, 120);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineWidth(0.008);
-        doc.roundedRect(margin + 0.58, curY + 0.08, 0.42, 0.26, 0.03, 0.03, "FD");
+        doc.roundedRect(margin + 0.58, curY + 0.08, 0.42, 0.26, 0.02, 0.02, "FD");
 
-        doc.setDrawColor(180, 172, 160);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineDashPattern([0.04, 0.03], 0);
-        doc.roundedRect(margin + 1.14, curY + 0.06, 0.84, 0.3, 0.03, 0.03, "S");
+        doc.roundedRect(margin + 1.14, curY + 0.06, 0.84, 0.3, 0.02, 0.02, "S");
         doc.setLineDashPattern([], 0);
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(8.8);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(fitSingleLine(doc, c.name, 1.04), margin + 2.12, curY + 0.25);
 
         doc.setFont(fonts.mono, "bold");
@@ -6672,7 +6860,7 @@
         const cutColMaxW = contentW - 4.72;
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(8.0);
-        doc.setTextColor(70, 65, 58);
+        doc.setTextColor(...PDF_THEME.textBody);
         let stripTxt;
         if (c.hstStarters > 0 && c.solidCount > 0) {
           stripTxt = `${c.fabric.strips}\u00d7${formatPdfMeasure(cutSize, unit)} + ${c.fabric.hstStrips}\u00d7${formatPdfMeasure(hstCutSize, unit)} WOF`;
@@ -6685,16 +6873,16 @@
         if (c.fq.fitsOneFq) {
           doc.setFont(fonts.sans, "bold");
           doc.setFontSize(6.9);
-          doc.setTextColor(58, 107, 124);
+          doc.setTextColor(...PDF_THEME.accent);
           doc.text(fitSingleLine(doc, `or 1 Fat Quarter (${c.fq.fqLabel}, yields ${c.fq.perFq})`, cutColMaxW), margin + 3.92, curY + 0.34);
         }
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(8.8);
-        doc.setTextColor(184, 77, 44);
+        doc.setTextColor(...PDF_THEME.accent);
         doc.text(formatPdfYardage(c.fabric.formatted), margin + contentW - 0.1, curY + 0.25, { align: "right" });
 
-        doc.setDrawColor(234, 228, 218);
+        doc.setDrawColor(...PDF_THEME.border);
         doc.setLineWidth(0.006);
         doc.line(margin, curY + cutRowH, margin + contentW, curY + cutRowH);
         curY += cutRowH;
@@ -6704,19 +6892,19 @@
       const extras = calculateBackingAndBinding();
       const sampleSqPerStrip = Math.max(1, Math.floor(wof / cutSize));
 
-      // 1) Editorial 2-column Finishing Fabrics strip (open typography, no heavy box)
+      // 1) Editorial 2-column Finishing Fabrics strip
       const finishStripH = 0.62;
       if (curY + finishStripH + 0.16 > pageH - 0.65) {
         doc.addPage();
-        drawRunningHeader("01", "MATERIALS & CUTTING");
+        drawRunningHeader("01", "Materials & Cutting");
         curY = 1.0;
       } else {
         curY += 0.18;
       }
 
-      doc.setFillColor(248, 245, 239);
+      doc.setFillColor(...PDF_THEME.surfaceSubtle);
       doc.rect(margin, curY, contentW, finishStripH, "F");
-      doc.setDrawColor(215, 206, 191);
+      doc.setDrawColor(...PDF_THEME.borderStrong);
       doc.setLineWidth(0.008);
       doc.line(margin, curY, margin + contentW, curY);
       doc.line(margin, curY + finishStripH, margin + contentW, curY + finishStripH);
@@ -6726,16 +6914,16 @@
 
       // Left column: Binding
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(7.2);
-      doc.setTextColor(135, 127, 115);
-      doc.text("BINDING FABRIC", margin + 0.14, curY + 0.2);
+      doc.setFontSize(7.4);
+      doc.setTextColor(...PDF_THEME.textMuted);
+      doc.text("Binding fabric", margin + 0.14, curY + 0.2);
       doc.setFont(fonts.sans, "bold");
       doc.setFontSize(9.2);
-      doc.setTextColor(184, 77, 44);
+      doc.setTextColor(...PDF_THEME.accent);
       doc.text(formatPdfYardage(extras.bindingAmount), margin + 0.14, curY + 0.41);
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(7.8);
-      doc.setTextColor(90, 82, 72);
+      doc.setTextColor(...PDF_THEME.textBody);
       doc.text(
         `${extras.bindingStrips} strips at ${formatPdfMeasure(extras.bindingStripW, unit)} wide`,
         margin + 0.92,
@@ -6744,16 +6932,16 @@
 
       // Right column: Backing
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(7.2);
-      doc.setTextColor(135, 127, 115);
-      doc.text("BACKING FABRIC", margin + halfW + 0.16, curY + 0.2);
+      doc.setFontSize(7.4);
+      doc.setTextColor(...PDF_THEME.textMuted);
+      doc.text("Backing fabric", margin + halfW + 0.16, curY + 0.2);
       doc.setFont(fonts.sans, "bold");
       doc.setFontSize(9.2);
-      doc.setTextColor(184, 77, 44);
+      doc.setTextColor(...PDF_THEME.accent);
       doc.text(formatPdfYardage(extras.backingAmount), margin + halfW + 0.16, curY + 0.41);
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(7.8);
-      doc.setTextColor(90, 82, 72);
+      doc.setTextColor(...PDF_THEME.textBody);
       doc.text(
         `${extras.backingPanels} WOF panel${extras.backingPanels === 1 ? "" : "s"} (+${unit === "in" ? '8"' : "20 cm"} margin)`,
         margin + halfW + 0.96,
@@ -6765,7 +6953,7 @@
       const estWofH = 1.5;
       if (curY + estWofH > pageH - 0.65) {
         doc.addPage();
-        drawRunningHeader("01", "MATERIALS & CUTTING");
+        drawRunningHeader("01", "Materials & Cutting");
         curY = 1.0;
       }
       const actualWofH = drawWofCuttingDiagram(
@@ -6790,13 +6978,13 @@
 
       if (curY + tsSectionH > pageH - 0.65) {
         doc.addPage();
-        drawRunningHeader("01", "MATERIALS & CUTTING");
+        drawRunningHeader("01", "Materials & Cutting");
         curY = 1.0;
       }
 
-      // Clean hairline top divider
-      doc.setDrawColor(215, 206, 191);
-      doc.setLineWidth(0.01);
+      // Clean top divider
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.016);
       doc.line(margin, curY, margin + contentW, curY);
 
       const sqX = margin + 0.04;
@@ -6807,14 +6995,14 @@
         ? `${formatPdfMeasure(cutSize, unit)}`
         : unit === "in" ? '1"' : "2 cm";
       const dimY = sqY - 0.1;
-      doc.setDrawColor(140, 132, 120);
+      doc.setDrawColor(...PDF_THEME.borderStrong);
       doc.setLineWidth(0.007);
       doc.line(sqX, dimY, sqX + tsSize, dimY);
       doc.line(sqX, dimY - 0.035, sqX, dimY + 0.035);
       doc.line(sqX + tsSize, dimY - 0.035, sqX + tsSize, dimY + 0.035);
       doc.setFont(fonts.mono, "bold");
       doc.setFontSize(7.2);
-      doc.setTextColor(34, 31, 26);
+      doc.setTextColor(...PDF_THEME.ink);
       doc.text(
         useCutSquare ? `${tsExpected} cut` : `${tsExpected} scale check`,
         sqX + tsSize / 2,
@@ -6822,17 +7010,17 @@
         { align: "center" }
       );
 
-      // Outer solid cut square (subtle crisp stroke)
-      doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(34, 31, 26);
-      doc.setLineWidth(0.015);
+      // Outer solid cut square (crisp Sumi Indigo stroke)
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.016);
       doc.rect(sqX, sqY, tsSize, tsSize, "FD");
 
-      // Inner finished square shaded softly in warm linen with dashed terracotta seam line
+      // Inner finished square shaded softly in Linen Chalk with dashed Marking Pin seam line
       if (useCutSquare && seam > 0) {
         const inset = (cutSizeIn - finishedIn) / 2;
-        doc.setFillColor(246, 242, 235);
-        doc.setDrawColor(184, 77, 44);
+        doc.setFillColor(...PDF_THEME.bg);
+        doc.setDrawColor(...PDF_THEME.signal);
         doc.setLineWidth(0.01);
         doc.setLineDashPattern([0.05, 0.035], 0);
         doc.rect(sqX + inset, sqY + inset, finishedIn, finishedIn, "FD");
@@ -6843,29 +7031,29 @@
       const sqMidX = sqX + tsSize / 2;
       const sqMidY = sqY + tsSize / 2;
       if (useCutSquare && tsSize >= 1.6) {
-        doc.setFont(fonts.serif, "normal");
-        doc.setFontSize(12);
-        doc.setTextColor(34, 31, 26);
+        doc.setFont(fonts.display, "bold");
+        doc.setFontSize(11.5);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(`${formatPdfMeasure(finished, unit)} finished`, sqMidX, sqMidY - 0.02, { align: "center" });
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(7.2);
-        doc.setTextColor(184, 77, 44);
+        doc.setTextColor(...PDF_THEME.signal);
         doc.text(`${formatPdfMeasure(seam, unit)} seam allowance`, sqMidX, sqMidY + 0.16, { align: "center" });
       } else {
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(8);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(tsExpected, sqMidX, sqMidY + 0.03, { align: "center" });
       }
 
-      // Right side: Editorial Serif heading + airy bulleted verification checklist
+      // Right side: Bold Bricolage heading + verification checklist
       const noteX = sqX + tsSize + 0.36;
       const noteW = margin + contentW - noteX;
       let ny = curY + 0.32;
 
-      doc.setFont(fonts.serif, "normal");
+      doc.setFont(fonts.display, "bold");
       doc.setFontSize(13.5);
-      doc.setTextColor(34, 31, 26);
+      doc.setTextColor(...PDF_THEME.ink);
       doc.text(
         useCutSquare ? "1:1 Cut Template & Scale Check" : "Printer Scale Verification",
         noteX,
@@ -6875,7 +7063,7 @@
 
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(8.4);
-      doc.setTextColor(90, 82, 72);
+      doc.setTextColor(...PDF_THEME.textBody);
       const introCopy = doc.splitTextToSize(
         useCutSquare
           ? `This diagram is drawn at exact 1:1 scale so you can verify your printer settings with a quilting ruler—or trace it as a quick cutting template.`
@@ -6891,7 +7079,7 @@
           ? `Solid outer border must measure exactly ${tsExpected} \u00d7 ${tsExpected}.`
           : `Square must measure exactly ${tsExpected} \u00d7 ${tsExpected}.`,
         useCutSquare
-          ? `Dashed terracotta inner box shows the ${formatPdfMeasure(finished, unit)} finished square (${formatPdfMeasure(seam, unit)} seam margin).`
+          ? `Dashed red inner box shows the ${formatPdfMeasure(finished, unit)} finished square (${formatPdfMeasure(seam, unit)} seam margin).`
           : `Pre-wash and press fabrics before rotary cutting if you normally do.`,
         ...(hasRulerGuides
           ? [`Active Quilting Ruler (${rulerSpec.rulerLabel}): work in ${blockDimsLabel} unit sections (${rulerUnfinStr} unfinished / ${rulerFinStr} finished).`]
@@ -6900,17 +7088,17 @@
 
       checks.forEach((item) => {
         const lines = doc.splitTextToSize(item, noteW - 0.24);
-        doc.setDrawColor(140, 132, 120);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineWidth(0.01);
-        doc.roundedRect(noteX, ny - 0.09, 0.12, 0.12, 0.02, 0.02, "S");
+        doc.roundedRect(noteX, ny - 0.09, 0.12, 0.12, 0.015, 0.015, "S");
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(8.2);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(lines, noteX + 0.2, ny);
         ny += lines.length * 0.17 + 0.09;
       });
 
-      // ================= PAGE 3: 02 · FABRIC SHOPPING LIST & BUDGET =================
+      // ================= PAGE 3: 02 / FABRIC SHOPPING LIST & BUDGET =================
       doc.addPage();
       sectionPages.shopping = doc.getNumberOfPages();
       let shopY = 1.05;
@@ -6955,10 +7143,10 @@
       };
 
       const drawShoppingHeader = (isContinuation) => {
-        drawRunningHeader("02", "SHOPPING LIST");
-        doc.setFont(fonts.serif, "normal");
+        drawRunningHeader("02", "Shopping List");
+        doc.setFont(fonts.display, "bold");
         doc.setFontSize(18);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(
           isContinuation ? "Fabric Shopping List (cont.)" : "Fabric Shopping List & Where to Buy",
           margin,
@@ -6969,7 +7157,7 @@
         if (!isContinuation) {
           doc.setFont(fonts.sans, "normal");
           doc.setFontSize(8.5);
-          doc.setTextColor(108, 100, 88);
+          doc.setTextColor(...PDF_THEME.textMuted);
           const shopIntro = doc.splitTextToSize(
             "Matched to Robert Kaufman Kona Cotton Solids & Moda Bella Solids, automatically flagging money-saving Fat Quarters.",
             contentW
@@ -6977,19 +7165,19 @@
           doc.text(shopIntro, margin, shopY);
           shopY += shopIntro.length * 0.15 + 0.06;
 
-          doc.setFillColor(246, 242, 235);
-          doc.setDrawColor(215, 206, 191);
-          doc.setLineWidth(0.01);
-          doc.roundedRect(margin, shopY, contentW, 0.74, 0.06, 0.06, "FD");
+          doc.setFillColor(...PDF_THEME.bg);
+          doc.setDrawColor(...PDF_THEME.ink);
+          doc.setLineWidth(0.011);
+          doc.roundedRect(margin, shopY, contentW, 0.74, 0.02, 0.02, "FD");
 
           doc.setFont(fonts.sans, "bold");
           doc.setFontSize(8.2);
-          doc.setTextColor(34, 31, 26);
+          doc.setTextColor(...PDF_THEME.ink);
           doc.text("Recommended Online Quilt Shops (Click any store or row link to open):", margin + 0.14, shopY + 0.2);
 
           doc.setFont(fonts.sans, "normal");
           doc.setFontSize(8);
-          doc.setTextColor(184, 77, 44);
+          doc.setTextColor(...PDF_THEME.accent);
           doc.textWithLink(
             `\u2022 Fat Quarter Shop (~$${PRICE_FQS.toFixed(2)}/yd, ~$3.48/FQ)  \u2014  fatquartershop.com/kona-cotton-yardage`,
             margin + 0.14,
@@ -7017,20 +7205,20 @@
         const estColRight = margin + contentW - 1.22;
         const linksColX = margin + contentW - 1.1;
 
-        doc.setFillColor(239, 233, 223);
+        doc.setFillColor(...PDF_THEME.surfaceMuted);
         doc.rect(margin, shopY, contentW, 0.28, "F");
-        doc.setDrawColor(34, 31, 26);
-        doc.setLineWidth(0.012);
+        doc.setDrawColor(...PDF_THEME.ink);
+        doc.setLineWidth(0.016);
         doc.line(margin, shopY + 0.28, margin + contentW, shopY + 0.28);
         doc.setFont(fonts.sans, "bold");
-        doc.setFontSize(7.2);
-        doc.setTextColor(92, 84, 73);
-        doc.text("CODE", margin + 0.08, shopY + 0.18);
-        doc.text("CLOSEST SOLID MATCH (KONA & BELLA)", margin + 0.58, shopY + 0.18);
-        doc.text("BUY QTY", margin + 3.28, shopY + 0.18);
-        doc.text("UNIT PRICE", margin + 4.46, shopY + 0.18);
-        doc.text("EST.", estColRight, shopY + 0.18, { align: "right" });
-        doc.text("SHOP LINKS", linksColX, shopY + 0.18);
+        doc.setFontSize(7.4);
+        doc.setTextColor(...PDF_THEME.ink);
+        doc.text("Code", margin + 0.08, shopY + 0.18);
+        doc.text("Closest solid match (Kona & Bella)", margin + 0.58, shopY + 0.18);
+        doc.text("Buy qty", margin + 3.28, shopY + 0.18);
+        doc.text("Unit price", margin + 4.46, shopY + 0.18);
+        doc.text("Est.", estColRight, shopY + 0.18, { align: "right" });
+        doc.text("Shop links", linksColX, shopY + 0.18);
         shopY += 0.31;
       };
 
@@ -7051,7 +7239,7 @@
         }
 
         if (idx % 2 === 1) {
-          doc.setFillColor(248, 245, 239);
+          doc.setFillColor(...PDF_THEME.bg);
           doc.rect(margin, shopY, contentW, shopRowH, "F");
         }
 
@@ -7064,43 +7252,43 @@
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(8.5);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(fitSingleLine(doc, `${c.match.konaName} (${c.match.konaSku})`, 2.6), margin + 0.58, shopY + 0.19);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(7.2);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(fitSingleLine(doc, `Alt: ${c.match.bellaName}`, 2.6), margin + 0.58, shopY + 0.35);
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(8.3);
-        doc.setTextColor(opt.isFq ? 58 : 34, opt.isFq ? 107 : 31, opt.isFq ? 124 : 26);
+        doc.setTextColor(...(opt.isFq ? PDF_THEME.accent : PDF_THEME.ink));
         doc.text(fitSingleLine(doc, opt.buyLabel, 1.12), margin + 3.28, shopY + 0.19);
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(6.9);
-        doc.setTextColor(120, 112, 102);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(fitSingleLine(doc, opt.subLabel, 1.12), margin + 3.28, shopY + 0.34);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(7.6);
-        doc.setTextColor(70, 65, 58);
+        doc.setTextColor(...PDF_THEME.textBody);
         doc.text(opt.unitPriceLabel, margin + 4.46, shopY + 0.25);
 
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(8.3);
-        doc.setTextColor(184, 77, 44);
+        doc.setTextColor(...PDF_THEME.accent);
         doc.text(`~$${opt.costAvg.toFixed(2)}`, estColRight, shopY + 0.25, { align: "right" });
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(7.3);
-        doc.setTextColor(58, 107, 124);
+        doc.setTextColor(...PDF_THEME.accent);
         doc.textWithLink("FQS", linksColX, shopY + 0.25, { url: c.match.fqsUrl });
-        doc.text("\u00b7", linksColX + 0.26, shopY + 0.25);
-        doc.textWithLink("MSQC", linksColX + 0.33, shopY + 0.25, { url: c.match.msqcUrl });
-        doc.text("\u00b7", linksColX + 0.69, shopY + 0.25);
-        doc.textWithLink("HPC", linksColX + 0.76, shopY + 0.25, { url: c.match.hancocksUrl });
+        doc.text("/", linksColX + 0.26, shopY + 0.25);
+        doc.textWithLink("MSQC", linksColX + 0.34, shopY + 0.25, { url: c.match.msqcUrl });
+        doc.text("/", linksColX + 0.70, shopY + 0.25);
+        doc.textWithLink("HPC", linksColX + 0.78, shopY + 0.25, { url: c.match.hancocksUrl });
 
-        doc.setDrawColor(234, 228, 218);
+        doc.setDrawColor(...PDF_THEME.border);
         doc.setLineWidth(0.006);
         doc.line(margin, shopY + shopRowH, margin + contentW, shopY + shopRowH);
         shopY += shopRowH;
@@ -7108,7 +7296,7 @@
 
       if (shopY + 0.95 > pageH - 0.65) {
         doc.addPage();
-        drawRunningHeader("02", "SHOPPING LIST");
+        drawRunningHeader("02", "Shopping List");
         shopY = 1.05;
       } else {
         shopY += 0.2;
@@ -7131,33 +7319,33 @@
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(8.3);
       const budgetBreakdown = doc.splitTextToSize(
-        `Quilt Top (${activeColors.length} fabrics): ~$${totalTopCostAvg.toFixed(2)} ($${totalTopCostLow.toFixed(2)}\u2013$${totalTopCostHigh.toFixed(2)})   \u00b7   Binding: ~$${bindCost.toFixed(2)}   \u00b7   Backing: ~$${backCost.toFixed(2)}`,
+        `Quilt Top (${activeColors.length} fabrics): ~$${totalTopCostAvg.toFixed(2)} ($${totalTopCostLow.toFixed(2)}\u2013$${totalTopCostHigh.toFixed(2)})   /   Binding: ~$${bindCost.toFixed(2)}   /   Backing: ~$${backCost.toFixed(2)}`,
         contentW - 0.32
       );
       const budgetBoxH = 0.58 + budgetBreakdown.length * 0.15;
 
-      doc.setFillColor(246, 242, 235);
-      doc.setDrawColor(215, 206, 191);
-      doc.setLineWidth(0.01);
-      doc.roundedRect(margin, shopY, contentW, budgetBoxH, 0.06, 0.06, "FD");
+      doc.setFillColor(...PDF_THEME.bg);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.011);
+      doc.roundedRect(margin, shopY, contentW, budgetBoxH, 0.02, 0.02, "FD");
 
       doc.setFont(fonts.sans, "bold");
       doc.setFontSize(9);
-      doc.setTextColor(34, 31, 26);
+      doc.setTextColor(...PDF_THEME.ink);
       doc.text("Estimated Project Fabric Budget (with Smart Fat Quarter Optimization)", margin + 0.16, shopY + 0.23);
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(8.3);
-      doc.setTextColor(70, 65, 58);
+      doc.setTextColor(...PDF_THEME.textBody);
       doc.text(budgetBreakdown, margin + 0.16, shopY + 0.43);
       doc.setFont(fonts.sans, "bold");
-      doc.setTextColor(184, 77, 44);
+      doc.setTextColor(...PDF_THEME.accent);
       doc.text(
         `Estimated Grand Total (Top + Binding + Backing): ~$${grandTotal.toFixed(2)} USD`,
         margin + 0.16,
         shopY + 0.43 + budgetBreakdown.length * 0.15 + 0.06
       );
 
-      // ================= PAGE 4+: 03 · ANNOTATED QUILT LAYOUT MAP =================
+      // ================= PAGE 4+: 03 / ANNOTATED QUILT LAYOUT MAP =================
       const alignChunkToRuler = (target, step) => {
         if (step <= 1 || step > target) return target;
         const mult = Math.floor(target / step) * step;
@@ -7183,12 +7371,12 @@
 
           doc.addPage();
           if (sectionNum === 1) sectionPages.map = doc.getNumberOfPages();
-          drawRunningHeader("03", "QUILT LAYOUT MAP");
+          drawRunningHeader("03", "Quilt Layout Map");
 
           const mapHeaderMaxW = totalSections > 1 ? contentW - 1.3 : contentW;
-          doc.setFont(fonts.serif, "normal");
+          doc.setFont(fonts.display, "bold");
           doc.setFontSize(17);
-          doc.setTextColor(34, 31, 26);
+          doc.setTextColor(...PDF_THEME.ink);
           const sectionTitle =
             totalSections > 1
               ? `Quilt Layout Map \u2014 Section ${sectionNum} of ${totalSections}`
@@ -7197,14 +7385,14 @@
 
           doc.setFont(fonts.sans, "normal");
           doc.setFontSize(8.1);
-          doc.setTextColor(108, 100, 88);
+          doc.setTextColor(...PDF_THEME.textMuted);
           const guideDesc = isBlockMode
             ? hasRulerGuides
-              ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Terracotta lines mark ${blockDimsLabel} Sub-Blocks (${rulerSpec.rulerLabel} ruler \u00b7 ${rulerUnfinStr} unfin)  \u00b7  Arrows show pressing`
-              : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Terracotta lines mark ${blockDimsLabel} Sub-Blocks  \u00b7  Arrows show pressing`
+              ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  /  Red lines mark ${blockDimsLabel} Sub-Blocks (${rulerSpec.rulerLabel} ruler, ${rulerUnfinStr} unfin)  /  Arrows show pressing`
+              : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  /  Red lines mark ${blockDimsLabel} Sub-Blocks  /  Arrows show pressing`
             : hasRulerGuides
-              ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Bold lines mark ${rulerSpec.rulerLabel} quilting ruler (${blockDimsLabel} units \u00b7 ${rulerFinStr} fin)  \u00b7  Arrows show pressing`
-              : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  \u00b7  Arrows show alternating pressing`;
+              ? `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  /  Bold lines mark ${rulerSpec.rulerLabel} quilting ruler (${blockDimsLabel} units, ${rulerFinStr} fin)  /  Arrows show pressing`
+              : `Columns ${cStart + 1}\u2013${cEnd}, Rows ${rStart + 1}\u2013${rEnd}  /  Arrows show alternating pressing`;
           const guideLines = doc.splitTextToSize(guideDesc, mapHeaderMaxW);
           doc.text(guideLines, margin, 1.24);
 
@@ -7232,7 +7420,7 @@
           const headerFont = Math.min(7.8, Math.max(5.5, cellSize * 21));
           doc.setFont(fonts.mono, "bold");
           doc.setFontSize(headerFont);
-          doc.setTextColor(90, 82, 72);
+          doc.setTextColor(...PDF_THEME.textMuted);
           for (let c = 0; c < subCols; c++) {
             const cx = gridX + (c + 0.5) * pdfCellW;
             doc.text(String(cStart + c + 1), cx, gridY - 0.08, { align: "center" });
@@ -7245,7 +7433,7 @@
 
             doc.setFont(fonts.mono, "bold");
             doc.setFontSize(headerFont);
-            doc.setTextColor(90, 82, 72);
+            doc.setTextColor(...PDF_THEME.textMuted);
             doc.text(`R${globalRow + 1}`, gridX - 0.07, ry + pdfCellH * 0.64, { align: "right" });
 
             const pointRight = globalRow % 2 === 1;
@@ -7264,12 +7452,12 @@
 
               if (cellType === 0) {
                 doc.setFillColor(pal.r, pal.g, pal.b);
-                doc.setDrawColor(168, 160, 150);
+                doc.setDrawColor(...PDF_THEME.borderStrong);
                 doc.setLineWidth(0.005);
                 doc.rect(cx, ry, pdfCellW, pdfCellH, "FD");
 
                 const isLight = luminance(pal.r, pal.g, pal.b) > 142;
-                doc.setTextColor(isLight ? 25 : 255, isLight ? 22 : 255, isLight ? 18 : 255);
+                doc.setTextColor(isLight ? PDF_THEME.ink[0] : 255, isLight ? PDF_THEME.ink[1] : 255, isLight ? PDF_THEME.ink[2] : 255);
                 doc.setFont(fonts.mono, "bold");
                 doc.setFontSize(cellFont);
                 doc.text(code, cx + pdfCellW / 2, ry + pdfCellH * 0.65, { align: "center" });
@@ -7286,14 +7474,14 @@
                 if (cellType === 1) {
                   // '/' diagonal: Half A = TL, Half B = BR
                   doc.triangle(cx, ry, cx + pdfCellW, ry, cx, ry + pdfCellH, "F");
-                  doc.setDrawColor(150, 142, 130);
+                  doc.setDrawColor(...PDF_THEME.borderStrong);
                   doc.setLineWidth(0.005);
                   doc.rect(cx, ry, pdfCellW, pdfCellH, "S");
                   doc.line(cx, ry + pdfCellH, cx + pdfCellW, ry);
                 } else {
                   // '\' diagonal: Half A = BL, Half B = TR
                   doc.triangle(cx, ry, cx, ry + pdfCellH, cx + pdfCellW, ry + pdfCellH, "F");
-                  doc.setDrawColor(150, 142, 130);
+                  doc.setDrawColor(...PDF_THEME.borderStrong);
                   doc.setLineWidth(0.005);
                   doc.rect(cx, ry, pdfCellW, pdfCellH, "S");
                   doc.line(cx, ry, cx + pdfCellW, ry + pdfCellH);
@@ -7304,14 +7492,14 @@
                 const lightA = luminance(pal.r, pal.g, pal.b) > 142;
                 const lightB = luminance(palB.r, palB.g, palB.b) > 142;
                 if (cellType === 1) {
-                  doc.setTextColor(lightA ? 25 : 255, lightA ? 22 : 255, lightA ? 18 : 255);
+                  doc.setTextColor(lightA ? PDF_THEME.ink[0] : 255, lightA ? PDF_THEME.ink[1] : 255, lightA ? PDF_THEME.ink[2] : 255);
                   doc.text(code, cx + pdfCellW * 0.27, ry + pdfCellH * 0.37, { align: "center" });
-                  doc.setTextColor(lightB ? 25 : 255, lightB ? 22 : 255, lightB ? 18 : 255);
+                  doc.setTextColor(lightB ? PDF_THEME.ink[0] : 255, lightB ? PDF_THEME.ink[1] : 255, lightB ? PDF_THEME.ink[2] : 255);
                   doc.text(codeB, cx + pdfCellW * 0.73, ry + pdfCellH * 0.85, { align: "center" });
                 } else {
-                  doc.setTextColor(lightA ? 25 : 255, lightA ? 22 : 255, lightA ? 18 : 255);
+                  doc.setTextColor(lightA ? PDF_THEME.ink[0] : 255, lightA ? PDF_THEME.ink[1] : 255, lightA ? PDF_THEME.ink[2] : 255);
                   doc.text(code, cx + pdfCellW * 0.27, ry + pdfCellH * 0.85, { align: "center" });
-                  doc.setTextColor(lightB ? 25 : 255, lightB ? 22 : 255, lightB ? 18 : 255);
+                  doc.setTextColor(lightB ? PDF_THEME.ink[0] : 255, lightB ? PDF_THEME.ink[1] : 255, lightB ? PDF_THEME.ink[2] : 255);
                   doc.text(codeB, cx + pdfCellW * 0.73, ry + pdfCellH * 0.37, { align: "center" });
                 }
               }
@@ -7339,12 +7527,12 @@
               const labelTxt = lc.isHalf ? `${code}½` : code;
 
               doc.setFillColor(pal.r, pal.g, pal.b);
-              doc.setDrawColor(168, 160, 150);
+              doc.setDrawColor(...PDF_THEME.borderStrong);
               doc.setLineWidth(0.005);
               doc.rect(rx, ry, rw, rh, "FD");
 
               const isLight = luminance(pal.r, pal.g, pal.b) > 142;
-              doc.setTextColor(isLight ? 25 : 255, isLight ? 22 : 255, isLight ? 18 : 255);
+              doc.setTextColor(isLight ? PDF_THEME.ink[0] : 255, isLight ? PDF_THEME.ink[1] : 255, isLight ? PDF_THEME.ink[2] : 255);
               doc.setFont(fonts.mono, "bold");
               const pieceFont = Math.min(cellFont, Math.max(4.0, Math.min(rw, rh) * (lc.isHalf ? 20 : 25)));
               doc.setFontSize(pieceFont);
@@ -7352,11 +7540,11 @@
             }
           }
 
-          // Quilting Ruler guide lines (sized to user's selected quilting ruler in both Row & Sub-Block modes)
+          // Quilting Ruler guide lines (Tailor's Marking Pin red in block mode, Sumi Indigo in row mode)
           if (isBlockMode) {
-            doc.setDrawColor(184, 77, 44);
+            doc.setDrawColor(...PDF_THEME.signal);
           } else {
-            doc.setDrawColor(34, 31, 26);
+            doc.setDrawColor(...PDF_THEME.ink);
           }
           doc.setLineWidth(0.02);
           doc.rect(gridX, gridY, gridW, gridH, "S");
@@ -7382,28 +7570,28 @@
           if (totalSections > 1) {
             doc.setFont(fonts.sans, "bold");
             doc.setFontSize(6.5);
-            doc.setTextColor(184, 77, 44);
+            doc.setTextColor(...PDF_THEME.accent);
             if (cc < colChunks - 1) {
-              doc.text("TAPE / JOIN RIGHT", gridX + gridW - 0.24, gridY + gridH + 0.16, { align: "right" });
-              drawPressArrow(doc, gridX + gridW - 0.2, gridY + gridH + 0.13, 0.18, true, [184, 77, 44]);
+              doc.text("Tape / Join Right", gridX + gridW - 0.24, gridY + gridH + 0.16, { align: "right" });
+              drawPressArrow(doc, gridX + gridW - 0.2, gridY + gridH + 0.13, 0.18, true, PDF_THEME.accent);
             }
             if (rc < rowChunks - 1) {
-              doc.text("TAPE / JOIN BELOW", gridX + gridW / 2, gridY + gridH + 0.16, { align: "center" });
+              doc.text("Tape / Join Below", gridX + gridW / 2, gridY + gridH + 0.16, { align: "center" });
             }
           }
         }
       }
 
-      // ================= PAGE(S): 04 · STEP-BY-STEP ASSEMBLY & VISUAL CHIP CHECKLIST =================
+      // ================= PAGE(S): 04 / STEP-BY-STEP ASSEMBLY & VISUAL CHIP CHECKLIST =================
       doc.addPage();
       sectionPages.assembly = doc.getNumberOfPages();
       let ay = 1.05;
 
       const drawAssemblyHeader = (isContinuation) => {
-        drawRunningHeader("04", "ASSEMBLY & CHECKLIST");
-        doc.setFont(fonts.serif, "normal");
+        drawRunningHeader("04", "Assembly & Checklist");
+        doc.setFont(fonts.display, "bold");
         doc.setFontSize(18);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         const heading = isBlockMode
           ? isContinuation
             ? `${blockDimsLabel} Sub-Block Checklist (cont.)`
@@ -7423,7 +7611,7 @@
 
           doc.setFont(fonts.sans, "normal");
           doc.setFontSize(8.3);
-          doc.setTextColor(70, 65, 58);
+          doc.setTextColor(...PDF_THEME.textBody);
           const steps = isBlockMode
             ? [
                 `1. Clip Printable Fabric Tags (Section 05) onto each stack of ${formatPdfMeasure(cutSize, unit)} squares.`,
@@ -7558,16 +7746,16 @@
         }
 
         // Checkbox
-        doc.setDrawColor(130, 122, 110);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineWidth(0.01);
-        doc.roundedRect(indentX, ay + 0.03, 0.14, 0.14, 0.02, 0.02, "S");
+        doc.roundedRect(indentX, ay + 0.03, 0.14, 0.14, 0.015, 0.015, "S");
 
         // Row label + pressing vector arrow
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(8.2);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(labelPrefix, indentX + 0.2, ay + 0.14);
-        drawPressArrow(doc, indentX + 0.2 + labelW - 0.3, ay + 0.1, 0.2, pressRight, [120, 112, 102]);
+        drawPressArrow(doc, indentX + 0.2 + labelW - 0.3, ay + 0.1, 0.2, pressRight, PDF_THEME.textMuted);
 
         let cx = startChipsX;
         let cy = ay;
@@ -7584,25 +7772,25 @@
             doc.rect(cx, cy, halfW, chipH, "F");
             doc.setFillColor(run.palB.r, run.palB.g, run.palB.b);
             doc.rect(cx + halfW, cy, halfW, chipH, "F");
-            doc.setDrawColor(120, 112, 102);
+            doc.setDrawColor(...PDF_THEME.borderStrong);
             doc.setLineWidth(0.008);
             doc.rect(cx, cy, w, chipH, "S");
 
-            // Crisp pill label pill-backing so text is legible across any two-tone split
-            doc.setFillColor(255, 255, 255);
-            doc.roundedRect(cx + 0.04, cy + 0.03, w - 0.08, chipH - 0.06, 0.02, 0.02, "F");
-            doc.setTextColor(34, 31, 26);
+            // Crisp pill backing so text is legible across any two-tone split
+            doc.setFillColor(...PDF_THEME.surface);
+            doc.roundedRect(cx + 0.04, cy + 0.03, w - 0.08, chipH - 0.06, 0.015, 0.015, "F");
+            doc.setTextColor(...PDF_THEME.ink);
             doc.setFont(fonts.mono, "bold");
             doc.setFontSize(7.1);
             doc.text(txt, cx + w / 2, cy + 0.136, { align: "center" });
           } else {
             doc.setFillColor(pal.r, pal.g, pal.b);
-            doc.setDrawColor(145, 137, 125);
+            doc.setDrawColor(...PDF_THEME.borderStrong);
             doc.setLineWidth(0.006);
-            doc.roundedRect(cx, cy, w, chipH, 0.04, 0.04, "FD");
+            doc.roundedRect(cx, cy, w, chipH, 0.02, 0.02, "FD");
 
             const isLight = luminance(pal.r, pal.g, pal.b) > 145;
-            doc.setTextColor(isLight ? 25 : 255, isLight ? 22 : 255, isLight ? 18 : 255);
+            doc.setTextColor(isLight ? PDF_THEME.ink[0] : 255, isLight ? PDF_THEME.ink[1] : 255, isLight ? PDF_THEME.ink[2] : 255);
             doc.setFont(fonts.mono, "bold");
             doc.setFontSize(7.4);
             doc.text(txt, cx + w / 2, cy + 0.138, { align: "center" });
@@ -7642,15 +7830,15 @@
               drawAssemblyHeader(true);
             }
 
-            doc.setFillColor(246, 242, 235);
-            doc.setDrawColor(223, 214, 199);
+            doc.setFillColor(...PDF_THEME.accentSoft);
+            doc.setDrawColor(...PDF_THEME.accentBorder);
             doc.setLineWidth(0.008);
-            doc.roundedRect(margin, ay, contentW, 0.24, 0.04, 0.04, "FD");
+            doc.roundedRect(margin, ay, contentW, 0.24, 0.02, 0.02, "FD");
             doc.setFont(fonts.sans, "bold");
             doc.setFontSize(8.2);
-            doc.setTextColor(184, 77, 44);
+            doc.setTextColor(...PDF_THEME.accent);
             doc.text(
-              `BLOCK R${br + 1}\u00b7C${bc + 1}   (Columns ${c0 + 1}\u2013${c1}, Rows ${r0 + 1}\u2013${r1})`,
+              `Block R${br + 1}\u00b7C${bc + 1}   (Columns ${c0 + 1}\u2013${c1}, Rows ${r0 + 1}\u2013${r1})`,
               margin + 0.1,
               ay + 0.16
             );
@@ -7665,16 +7853,16 @@
         }
       }
 
-      // ================= FINAL PAGE(S): 05 · PRINTABLE FABRIC & ROW PIN TAGS =================
+      // ================= FINAL PAGE(S): 05 / PRINTABLE FABRIC & ROW PIN TAGS =================
       doc.addPage();
       sectionPages.tags = doc.getNumberOfPages();
       let ty = 1.05;
 
       const drawTagsPageHeader = (isCont) => {
-        drawRunningHeader("05", "PRINTABLE PIN TAGS");
-        doc.setFont(fonts.serif, "normal");
+        drawRunningHeader("05", "Printable Pin Tags");
+        doc.setFont(fonts.display, "bold");
         doc.setFontSize(18);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(
           isCont ? "Cut-Apart Organization Tags (cont.)" : "Cut-Apart Fabric & Row Pin Tags",
           margin,
@@ -7683,9 +7871,9 @@
         ty += 0.22;
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(8.4);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         const tagIntro = doc.splitTextToSize(
-          "Cut along the dashed lines. Clip Fabric Tags onto your cut stacks, and pin Row/Block Tags onto the TOP-LEFT square of each unit.",
+          "Cut along the dashed lines. Clip Fabric Tags onto your cut stacks, and pin Row/Block Tags onto the top-left square of each unit.",
           contentW
         );
         doc.text(tagIntro, margin, ty);
@@ -7696,9 +7884,9 @@
 
       // 1. Fabric Stack Tags (3 columns)
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(8.5);
-      doc.setTextColor(34, 31, 26);
-      doc.text("FABRIC STACK TAGS", margin, ty);
+      doc.setFontSize(8.6);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text("Fabric stack tags", margin, ty);
       ty += 0.12;
 
       const fCols = 3;
@@ -7717,11 +7905,11 @@
         const tx = margin + col * (fTagW + fGap);
 
         // Dashed cut border
-        doc.setFillColor(255, 255, 255);
-        doc.setDrawColor(165, 156, 144);
+        doc.setFillColor(...PDF_THEME.surface);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineWidth(0.01);
         doc.setLineDashPattern([0.05, 0.04], 0);
-        doc.roundedRect(tx, ty, fTagW, fTagH, 0.04, 0.04, "FD");
+        doc.roundedRect(tx, ty, fTagW, fTagH, 0.02, 0.02, "FD");
         doc.setLineDashPattern([], 0);
 
         // Color header band
@@ -7729,26 +7917,26 @@
         doc.rect(tx + 0.03, ty + 0.03, fTagW - 0.06, 0.2, "F");
 
         // Pin/clip hole circle
-        doc.setFillColor(255, 255, 255);
-        doc.setDrawColor(140, 132, 120);
+        doc.setFillColor(...PDF_THEME.surface);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.circle(tx + fTagW - 0.16, ty + 0.42, 0.045, "FD");
 
         drawCodeBadge(doc, fonts, tx + 0.08, ty + 0.3, 0.34, 0.22, c.code, c.r, c.g, c.b, c.patternDataUrl);
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(8.4);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(fitSingleLine(doc, c.name, fTagW - 0.72), tx + 0.5, ty + 0.42);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(7);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         const tagCutSummary =
           c.hstStarters > 0 && c.solidCount > 0
             ? `${c.solidCount}\u00d7${formatPdfMeasure(cutSize, unit)} + ${c.hstStarters}\u00d7${formatPdfMeasure(hstCutSize, unit)} HST`
             : c.hstStarters > 0
               ? `${c.hstStarters}\u00d7${formatPdfMeasure(hstCutSize, unit)} HST sq`
-              : `${c.solidCount} sq \u00b7 Cut ${formatPdfMeasure(cutSize, unit)}`;
+              : `${c.solidCount} sq, cut ${formatPdfMeasure(cutSize, unit)}`;
         doc.text(fitSingleLine(doc, tagCutSummary, fTagW - 0.58), tx + 0.5, ty + 0.58);
         doc.text(fitSingleLine(doc, c.match.konaName, fTagW - 0.58), tx + 0.5, ty + 0.7);
       });
@@ -7760,7 +7948,7 @@
         for (let r = 0; r < rows; r++) {
           pinItems.push({
             title: `ROW ${r + 1}`,
-            sub: "PIN TOP-LEFT",
+            sub: "Pin top-left",
             arrowRight: r % 2 === 1,
           });
         }
@@ -7771,7 +7959,7 @@
           for (let bc = 0; bc < bCols; bc++) {
             pinItems.push({
               title: `BLOCK R${br + 1}\u00b7C${bc + 1}`,
-              sub: "PIN TOP-LEFT",
+              sub: "Pin top-left",
               arrowRight: null,
             });
           }
@@ -7785,9 +7973,9 @@
       }
 
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(8.5);
-      doc.setTextColor(34, 31, 26);
-      doc.text(isBlockMode ? "SUB-BLOCK PIN TAGS" : "ROW HEADER PIN TAGS", margin, ty);
+      doc.setFontSize(8.6);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text(isBlockMode ? "Sub-block pin tags" : "Row header pin tags", margin, ty);
       ty += 0.12;
 
       const rCols = 4;
@@ -7805,37 +7993,37 @@
         }
         const rx = margin + col * (rTagW + rGap);
 
-        doc.setFillColor(252, 250, 247);
-        doc.setDrawColor(165, 156, 144);
+        doc.setFillColor(...PDF_THEME.bg);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.setLineWidth(0.008);
         doc.setLineDashPattern([0.04, 0.03], 0);
-        doc.roundedRect(rx, ty, rTagW, rTagH, 0.04, 0.04, "FD");
+        doc.roundedRect(rx, ty, rTagW, rTagH, 0.02, 0.02, "FD");
         doc.setLineDashPattern([], 0);
 
-        doc.setDrawColor(140, 132, 120);
+        doc.setDrawColor(...PDF_THEME.borderStrong);
         doc.circle(rx + 0.12, ty + rTagH / 2, 0.035, "S");
 
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(8);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(item.title, rx + 0.22, ty + 0.19);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(6.5);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(item.sub, rx + 0.22, ty + 0.34);
 
         if (item.arrowRight !== null) {
-          drawPressArrow(doc, rx + rTagW - 0.34, ty + 0.22, 0.22, item.arrowRight, [184, 77, 44]);
+          drawPressArrow(doc, rx + rTagW - 0.34, ty + 0.22, 0.22, item.arrowRight, PDF_THEME.accent);
         }
       });
 
       // ================= POPULATE INTERACTIVE TABLE OF CONTENTS ON PAGE 1 =================
       doc.setPage(1);
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(7.5);
-      doc.setTextColor(34, 31, 26);
-      doc.text("PATTERN CONTENTS (TAP TO JUMP)", tocX + 0.16, stripY + 0.22);
+      doc.setFontSize(7.8);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text("Pattern Contents (Tap to Jump)", tocX + 0.16, stripY + 0.22);
 
       const tocEntries = [
         ["01", "Materials, WOF Cutting & Scale Check", sectionPages.cutting],
@@ -7849,17 +8037,17 @@
         const ey = stripY + 0.44 + idx * 0.24;
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(7.5);
-        doc.setTextColor(184, 77, 44);
+        doc.setTextColor(...PDF_THEME.accent);
         doc.text(num, tocX + 0.16, ey);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(8);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(label, tocX + 0.42, ey);
 
         doc.setFont(fonts.mono, "bold");
         doc.setFontSize(7.5);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(`p. ${targetPage}`, tocX + tocW - 0.16, ey, { align: "right" });
 
         // Make the entire TOC line clickable to jump to targetPage
@@ -7870,8 +8058,8 @@
       const totalPages = doc.getNumberOfPages();
       for (let p = 1; p <= totalPages; p++) {
         doc.setPage(p);
-        doc.setDrawColor(228, 221, 210);
-        doc.setLineWidth(0.006);
+        doc.setDrawColor(...PDF_THEME.border);
+        doc.setLineWidth(0.008);
         doc.line(margin, pageH - 0.44, pageW - margin, pageH - 0.44);
 
         if (brandIconDataUrl) {
@@ -7879,9 +8067,9 @@
         }
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(7.5);
-        doc.setTextColor(135, 127, 115);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(
-          "Miriam's Quiltcaster  \u00b7  Custom Pixel Quilt Pattern",
+          "Miriam's Quiltcaster / Custom Pixel Quilt Pattern",
           brandIconDataUrl ? margin + 0.21 : margin,
           pageH - 0.27
         );
@@ -7967,11 +8155,11 @@
       const totalTopLen = activeColors.reduce((acc, c) => acc + c.fabric.length * (1 + FABRIC_BUFFER), 0);
       const totalTopFormatted = formatPdfYardage(formatFabricAmount(totalTopLen, unit));
 
-      // 1. Warm Editorial Header Band
-      doc.setFillColor(246, 242, 235);
+      // 1. Linen Chalk & Sumi Indigo Editorial Header Band
+      doc.setFillColor(...PDF_THEME.bg);
       doc.rect(0, 0, pageW, 1.56, "F");
-      doc.setDrawColor(223, 214, 199);
-      doc.setLineWidth(0.01);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.022);
       doc.line(0, 1.56, pageW, 1.56);
 
       if (brandIconDataUrl) {
@@ -7979,32 +8167,32 @@
       }
       const eyeX = brandIconDataUrl ? margin + 0.5 : margin;
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(7.6);
-      doc.setTextColor(184, 77, 44);
-      doc.text("MIRIAM'S QUILTCASTER  \u00b7  DESIGN PREVIEW SHEET", eyeX, 0.59);
+      doc.setFontSize(8.2);
+      doc.setTextColor(...PDF_THEME.accent);
+      doc.text("Miriam's Quiltcaster / Design Preview Sheet", eyeX, 0.59);
 
       const dateStr = new Date().toLocaleDateString(undefined, {
         year: "numeric",
         month: "short",
         day: "numeric",
       });
-      doc.setFont(fonts.mono, "normal");
-      doc.setFontSize(7.2);
-      doc.setTextColor(135, 127, 115);
+      doc.setFont(fonts.sans, "normal");
+      doc.setFontSize(7.6);
+      doc.setTextColor(...PDF_THEME.textMuted);
       doc.text(dateStr, pageW - margin, 0.59, { align: "right" });
 
-      doc.setFont(fonts.serif, "normal");
-      doc.setFontSize(23);
-      doc.setTextColor(34, 31, 26);
+      doc.setFont(fonts.display, "bold");
+      doc.setFontSize(22);
+      doc.setTextColor(...PDF_THEME.ink);
       doc.text(fitSingleLine(doc, title, contentW), margin, 1.05);
 
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(9.2);
-      doc.setTextColor(108, 100, 88);
+      doc.setTextColor(...PDF_THEME.textMuted);
       const pieceSummary = hasHsts
         ? `${solidCellsTotal.toLocaleString()} Squares + ${state.hstCount.toLocaleString()} HSTs`
         : `${(cols * rows).toLocaleString()} Squares`;
-      const headerSub = `Finished Dimensions: ${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}   \u00b7   ${cols} \u00d7 ${rows} Grid (${pieceSummary})   \u00b7   ${activeColors.length} Solid Fabrics`;
+      const headerSub = `Finished Dimensions: ${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}   /   ${cols} \u00d7 ${rows} Grid (${pieceSummary})   /   ${activeColors.length} Solid Fabrics`;
       doc.text(fitSingleLine(doc, headerSub, contentW), margin, 1.32);
 
       // 2. Compute Bottom Palette Strip & 4-Stat Spec Bar Coordinates First so Hero Gets Max Space
@@ -8043,11 +8231,11 @@
       const imgX = margin + (contentW - totalVisualW) / 2;
       const imgY = heroZoneTop + rulerTopSpace + (maxImgH - drawH) / 2;
 
-      // Crisp gallery mat frame
-      doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(210, 200, 184);
-      doc.setLineWidth(0.014);
-      doc.roundedRect(imgX - matPad, imgY - matPad, drawW + matPad * 2, drawH + matPad * 2, 0.05, 0.05, "FD");
+      // Crisp Sumi Indigo gallery mat frame
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.015);
+      doc.roundedRect(imgX - matPad, imgY - matPad, drawW + matPad * 2, drawH + matPad * 2, 0.02, 0.02, "FD");
       doc.addImage(mockup.dataUrl, "PNG", imgX, imgY, drawW, drawH);
 
       // Architectural Top Width Dimension Ruler
@@ -8059,7 +8247,7 @@
       const wPillH = 0.2;
       const wMidX = imgX + drawW / 2;
 
-      doc.setDrawColor(145, 136, 124);
+      doc.setDrawColor(...PDF_THEME.borderStrong);
       doc.setLineWidth(0.009);
       doc.line(imgX, topRulerY - 0.045, imgX, topRulerY + 0.045);
       doc.line(imgX + drawW, topRulerY - 0.045, imgX + drawW, topRulerY + 0.045);
@@ -8067,11 +8255,11 @@
         doc.line(imgX, topRulerY, wMidX - wPillW / 2 - 0.05, topRulerY);
         doc.line(wMidX + wPillW / 2 + 0.05, topRulerY, imgX + drawW, topRulerY);
       }
-      doc.setFillColor(252, 250, 247);
-      doc.setDrawColor(184, 77, 44);
-      doc.setLineWidth(0.01);
-      doc.roundedRect(wMidX - wPillW / 2, topRulerY - wPillH / 2, wPillW, wPillH, 0.1, 0.1, "FD");
-      doc.setTextColor(34, 31, 26);
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.011);
+      doc.roundedRect(wMidX - wPillW / 2, topRulerY - wPillH / 2, wPillW, wPillH, 0.02, 0.02, "FD");
+      doc.setTextColor(...PDF_THEME.ink);
       doc.text(wLabel, wMidX, topRulerY + 0.038, { align: "center" });
 
       // Architectural Right Height Dimension Ruler
@@ -8081,7 +8269,7 @@
       const hPillH = 0.2;
       const hMidY = imgY + drawH / 2;
 
-      doc.setDrawColor(145, 136, 124);
+      doc.setDrawColor(...PDF_THEME.borderStrong);
       doc.setLineWidth(0.009);
       doc.line(rightRulerX - 0.045, imgY, rightRulerX + 0.045, imgY);
       doc.line(rightRulerX - 0.045, imgY + drawH, rightRulerX + 0.045, imgY + drawH);
@@ -8089,34 +8277,34 @@
         doc.line(rightRulerX, imgY, rightRulerX, hMidY - hPillH / 2 - 0.05);
         doc.line(rightRulerX, hMidY + hPillH / 2 + 0.05, rightRulerX, imgY + drawH);
       }
-      doc.setFillColor(252, 250, 247);
-      doc.setDrawColor(184, 77, 44);
-      doc.setLineWidth(0.01);
-      doc.roundedRect(rightRulerX - hPillW / 2, hMidY - hPillH / 2, hPillW, hPillH, 0.1, 0.1, "FD");
-      doc.setTextColor(34, 31, 26);
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.011);
+      doc.roundedRect(rightRulerX - hPillW / 2, hMidY - hPillH / 2, hPillW, hPillH, 0.02, 0.02, "FD");
+      doc.setTextColor(...PDF_THEME.ink);
       doc.text(hLabel, rightRulerX, hMidY + 0.038, { align: "center" });
 
       // 4. Key Dimensions & Scope Bar (4 clean columns)
-      doc.setFillColor(252, 250, 247);
-      doc.setDrawColor(223, 214, 199);
-      doc.setLineWidth(0.01);
-      doc.roundedRect(margin, specBarY, contentW, specBarH, 0.06, 0.06, "FD");
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.012);
+      doc.roundedRect(margin, specBarY, contentW, specBarH, 0.02, 0.02, "FD");
 
       const specItems = [
         [
-          "FINISHED QUILT SIZE",
+          "Finished quilt size",
           `${formatPdfMeasure(quiltW, unit)} \u00d7 ${formatPdfMeasure(quiltH, unit)}`,
           `Width \u00d7 Height`,
           true,
         ],
         [
-          "PATCHWORK GRID",
+          "Patchwork grid",
           `${cols} \u00d7 ${rows} units`,
-          hasHsts ? `${solidCellsTotal} sq \u00b7 ${state.hstCount} HST` : `${(cols * rows).toLocaleString()} squares`,
+          hasHsts ? `${solidCellsTotal} sq, ${state.hstCount} HST` : `${(cols * rows).toLocaleString()} squares`,
           false,
         ],
         [
-          "FINISHED UNIT",
+          "Finished unit",
           `${formatPdfMeasure(finished, unit)} \u00d7 ${formatPdfMeasure(finished, unit)}`,
           hasHsts
             ? `Cut ${formatPdfMeasure(cutSize, unit)} / ${formatPdfMeasure(hstCutSize, unit)} HST`
@@ -8124,7 +8312,7 @@
           false,
         ],
         [
-          "EST. TOP FABRIC",
+          "Est. top fabric",
           `~${totalTopFormatted}`,
           `${activeColors.length} solid fabric${activeColors.length === 1 ? "" : "s"}`,
           false,
@@ -8135,31 +8323,31 @@
       specItems.forEach(([lbl, mainVal, subVal, accent], idx) => {
         const sx = margin + idx * sColW + 0.14;
         if (idx > 0) {
-          doc.setDrawColor(232, 225, 214);
-          doc.setLineWidth(0.007);
+          doc.setDrawColor(...PDF_THEME.border);
+          doc.setLineWidth(0.008);
           doc.line(margin + idx * sColW, specBarY + 0.1, margin + idx * sColW, specBarY + specBarH - 0.1);
         }
         doc.setFont(fonts.sans, "bold");
-        doc.setFontSize(6.5);
-        doc.setTextColor(135, 127, 115);
+        doc.setFontSize(7.0);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(lbl, sx, specBarY + 0.19);
 
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(9.6);
-        doc.setTextColor(accent ? 184 : 34, accent ? 77 : 31, accent ? 44 : 26);
+        doc.setTextColor(...(accent ? PDF_THEME.accent : PDF_THEME.ink));
         doc.text(fitSingleLine(doc, mainVal, sColW - 0.22), sx, specBarY + 0.38);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(7.0);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         doc.text(fitSingleLine(doc, subVal, sColW - 0.22), sx, specBarY + 0.52);
       });
 
       // 5. Color Story / Fabric Palette Swatch Strip
       doc.setFont(fonts.sans, "bold");
-      doc.setFontSize(7.3);
-      doc.setTextColor(92, 84, 73);
-      doc.text("COLOR PALETTE & FABRIC OVERVIEW", margin, paletteTopY + 0.13);
+      doc.setFontSize(7.8);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text("Color palette & fabric overview", margin, paletteTopY + 0.13);
 
       const swCellW = (contentW - swGapX * (swCols - 1)) / swCols;
       const swStartY = paletteTopY + paletteHeaderH;
@@ -8170,10 +8358,10 @@
         const cx = margin + col * (swCellW + swGapX);
         const cy = swStartY + row * (swRowH + swGapY);
 
-        doc.setFillColor(250, 248, 244);
-        doc.setDrawColor(225, 217, 204);
+        doc.setFillColor(...PDF_THEME.bg);
+        doc.setDrawColor(...PDF_THEME.border);
         doc.setLineWidth(0.007);
-        doc.roundedRect(cx, cy, swCellW, swRowH, 0.04, 0.04, "FD");
+        doc.roundedRect(cx, cy, swCellW, swRowH, 0.02, 0.02, "FD");
 
         // Color swatch chip with letter badge
         const chipW = 0.34;
@@ -8184,24 +8372,24 @@
         const maxTxtW = swCellW - chipW - 0.14;
         doc.setFont(fonts.sans, "bold");
         doc.setFontSize(7.6);
-        doc.setTextColor(34, 31, 26);
+        doc.setTextColor(...PDF_THEME.ink);
         doc.text(fitSingleLine(doc, c.konaName, maxTxtW), textX, cy + swRowH * 0.43);
 
         doc.setFont(fonts.sans, "normal");
         doc.setFontSize(6.6);
-        doc.setTextColor(108, 100, 88);
+        doc.setTextColor(...PDF_THEME.textMuted);
         const swMeta =
           c.hstHalves > 0 && c.solidCount > 0
-            ? `${c.solidCount} sq \u00b7 ${c.hstHalves} HST \u00b7 ${formatPdfYardage(c.fabric.formatted)}`
+            ? `${c.solidCount} sq, ${c.hstHalves} HST \u2014 ${formatPdfYardage(c.fabric.formatted)}`
             : c.hstHalves > 0
-              ? `${c.hstHalves} HST \u00b7 ${formatPdfYardage(c.fabric.formatted)}`
-              : `${c.solidCount} sq \u00b7 ${formatPdfYardage(c.fabric.formatted)}`;
+              ? `${c.hstHalves} HST \u2014 ${formatPdfYardage(c.fabric.formatted)}`
+              : `${c.solidCount} sq \u2014 ${formatPdfYardage(c.fabric.formatted)}`;
         doc.text(fitSingleLine(doc, swMeta, maxTxtW), textX, cy + swRowH * 0.8);
       });
 
       // 6. Clean Single-Page Footer
-      doc.setDrawColor(228, 221, 210);
-      doc.setLineWidth(0.006);
+      doc.setDrawColor(...PDF_THEME.border);
+      doc.setLineWidth(0.008);
       doc.line(margin, footerTopY, pageW - margin, footerTopY);
 
       if (brandIconDataUrl) {
@@ -8209,9 +8397,9 @@
       }
       doc.setFont(fonts.sans, "normal");
       doc.setFontSize(7.4);
-      doc.setTextColor(135, 127, 115);
+      doc.setTextColor(...PDF_THEME.textMuted);
       doc.text(
-        "Miriam's Quiltcaster  \u00b7  Concept Design Sheet (export Full Booklet when ready to cut & sew)",
+        "Miriam's Quiltcaster / Concept Design Sheet (export Full Booklet when ready to cut & sew)",
         brandIconDataUrl ? margin + 0.21 : margin,
         pageH - 0.27
       );
@@ -8237,6 +8425,544 @@
   assemblyModeBtns.forEach((btn) => {
     btn.addEventListener("click", () => setAssemblyMode(btn.dataset.assembly));
   });
+
+  // --- Feature 3: More Exports (High-Res 2400px PNG, Vector SVG, "Color Your Own" Line-Art PDF) ---
+  const EXPORT_PREFS_KEY = "quiltcaster-export-prefs";
+  function loadExportPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(EXPORT_PREFS_KEY) || "null");
+      if (raw && typeof raw === "object") {
+        if (exportPngSeams && typeof raw.pngSeams === "boolean") exportPngSeams.checked = raw.pngSeams;
+        if (exportPngRulers && typeof raw.pngRulers === "boolean") exportPngRulers.checked = raw.pngRulers;
+        if (exportColoringLetters && typeof raw.coloringLetters === "boolean") exportColoringLetters.checked = raw.coloringLetters;
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  function saveExportPrefs() {
+    try {
+      localStorage.setItem(
+        EXPORT_PREFS_KEY,
+        JSON.stringify({
+          pngSeams: exportPngSeams ? exportPngSeams.checked : true,
+          pngRulers: exportPngRulers ? exportPngRulers.checked : true,
+          coloringLetters: exportColoringLetters ? exportColoringLetters.checked : false,
+        })
+      );
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  loadExportPrefs();
+  [exportPngSeams, exportPngRulers, exportColoringLetters].forEach((cb) => {
+    if (cb) cb.addEventListener("change", saveExportPrefs);
+  });
+
+  function closeExportMorePopover() {
+    if (exportMorePopover) exportMorePopover.hidden = true;
+    if (exportMoreBtn) exportMoreBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function openExportMorePopover() {
+    if (!exportMorePopover) return;
+    closeHistoryPopover();
+    closeSwatchPopover();
+    closeMathPropsPopover();
+    closeMathMenuPopover();
+    closeMapPopover();
+    exportMorePopover.hidden = false;
+    if (exportMoreBtn) exportMoreBtn.setAttribute("aria-expanded", "true");
+  }
+
+  if (exportMoreBtn) {
+    exportMoreBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (exportMorePopover && exportMorePopover.hidden) openExportMorePopover();
+      else closeExportMorePopover();
+    });
+  }
+  if (exportMoreClose) {
+    exportMoreClose.addEventListener("click", closeExportMorePopover);
+  }
+  document.addEventListener("click", (e) => {
+    if (!exportMorePopover || exportMorePopover.hidden) return;
+    if (exportMorePopover.contains(e.target)) return;
+    if (e.target === exportMoreBtn || (e.target.closest && e.target.closest("#export-more-btn"))) return;
+    closeExportMorePopover();
+  });
+
+  function getExportFileSlug() {
+    return getCurrentProjectTitle().replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase() || "quiltcaster";
+  }
+
+  function exportHighResPng() {
+    if (!state.image || state.palette.length === 0 || state.gridAssignments.length === 0) return;
+    closeExportMorePopover();
+    const includeSeams = exportPngSeams ? exportPngSeams.checked : true;
+    const includeRulers = exportPngRulers ? exportPngRulers.checked : true;
+    const cols = state.cols;
+    const rows = state.rows;
+    const targetLongEdge = 2400;
+    const { cellW, cellH } = getCanvasUnitPixels(cols, rows, targetLongEdge);
+    const fp = computeFramePixels(cols, rows, cellW, cellH);
+
+    const quiltOff = document.createElement("canvas");
+    quiltOff.width = fp.totalW;
+    quiltOff.height = fp.totalH;
+    drawFramedQuiltToContext(quiltOff.getContext("2d"), cols, rows, cellW, cellH, {
+      grayscale: false,
+      showSeams: includeSeams,
+    });
+
+    let outCanvas = quiltOff;
+    if (includeRulers) {
+      const unit = state.unit;
+      const uDims = getUnitFinishedDims(Math.max(0.1, state.finishedSquareSize), state.gridLayout);
+      const bdrExtra = state.borderEnabled ? 2 * Math.max(0.25, state.borderWidth) : 0;
+      const totalWIn = cols * uDims.w + bdrExtra;
+      const totalHIn = rows * uDims.h + bdrExtra;
+      const wLabel = formatMeasure(totalWIn, unit);
+      const hLabel = formatMeasure(totalHIn, unit);
+
+      const sidePad = 76;
+      const bottomPad = 92;
+      const topPad = 108;
+      const rightPad = 128;
+
+      outCanvas = document.createElement("canvas");
+      outCanvas.width = fp.totalW + sidePad + rightPad;
+      outCanvas.height = fp.totalH + topPad + bottomPad;
+      const ctx = outCanvas.getContext("2d");
+
+      ctx.fillStyle = "#f7f8f5";
+      ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+      const qx = sidePad;
+      const qy = topPad;
+      ctx.save();
+      ctx.shadowColor = "rgba(16, 27, 41, 0.16)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 10;
+      ctx.drawImage(quiltOff, qx, qy);
+      ctx.restore();
+
+      const drawPill = (cx, cy, txt) => {
+        ctx.save();
+        ctx.font = '700 24px "JetBrains Mono", ui-monospace, monospace';
+        const tw = ctx.measureText(txt).width;
+        const pw = Math.max(76, tw + 28);
+        const ph = 36;
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#101b29";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#101b29";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, cx, cy + 1);
+        ctx.restore();
+        return { pw, ph };
+      };
+
+      // Top width ruler
+      const topY = qy - 42;
+      const midX = qx + fp.totalW / 2;
+      ctx.strokeStyle = "rgba(82, 96, 112, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(qx, topY - 12); ctx.lineTo(qx, topY + 12);
+      ctx.moveTo(qx + fp.totalW, topY - 12); ctx.lineTo(qx + fp.totalW, topY + 12);
+      ctx.moveTo(qx, topY); ctx.lineTo(qx + fp.totalW, topY);
+      ctx.stroke();
+      drawPill(midX, topY, wLabel);
+
+      // Right height ruler
+      const rightX = qx + fp.totalW + 52;
+      const midY = qy + fp.totalH / 2;
+      ctx.strokeStyle = "rgba(82, 96, 112, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rightX - 12, qy); ctx.lineTo(rightX + 12, qy);
+      ctx.moveTo(rightX - 12, qy + fp.totalH); ctx.lineTo(rightX + 12, qy + fp.totalH);
+      ctx.moveTo(rightX, qy); ctx.lineTo(rightX, qy + fp.totalH);
+      ctx.stroke();
+      drawPill(rightX, midY, hLabel);
+
+      // Subtle footer title
+      ctx.fillStyle = "#526070";
+      ctx.font = '600 22px "IBM Plex Sans", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${getCurrentProjectTitle()} / ${cols}\u00d7${rows} (${wLabel} \u00d7 ${hLabel})`, qx, qy + fp.totalH + 46);
+    }
+
+    const fileName = `${getExportFileSlug()}-quilt.png`;
+    if (typeof outCanvas.toBlob === "function") {
+      outCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }, "image/png");
+    }
+  }
+
+  function exportVectorSvg() {
+    if (!state.image || state.palette.length === 0 || state.gridAssignments.length === 0) return;
+    closeExportMorePopover();
+    const escXml = (str) =>
+      String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const fmt = (n) => Number(n.toFixed(4));
+
+    const unit = state.unit;
+    const cols = state.cols;
+    const rows = state.rows;
+    const finished = Math.max(0.1, state.finishedSquareSize);
+    const uDims = getUnitFinishedDims(finished, state.gridLayout);
+    const centerW = cols * uDims.w;
+    const centerH = rows * uDims.h;
+    const is225 = Math.abs(state.bindingStripIn - 2.25) < 0.05;
+    const bdrW = state.borderEnabled ? Math.max(0.25, state.borderWidth) : 0;
+    const bindW = state.bindingEnabled ? (unit === "cm" ? (is225 ? 0.95 : 1.27) : is225 ? 0.375 : 0.5) : 0;
+    const pad = bdrW + bindW;
+    const totalW = centerW + 2 * pad;
+    const totalH = centerH + 2 * pad;
+
+    const lines = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(totalW)}${unit}" height="${fmt(totalH)}${unit}" viewBox="0 0 ${fmt(totalW)} ${fmt(totalH)}" shape-rendering="crispEdges">`,
+      `  <title>${escXml(getCurrentProjectTitle())} (${cols}x${rows})</title>`,
+    ];
+
+    if (bindW > 0) {
+      const mat = resolveFrameMaterial(state.bindingSource, state.bindingCustomHex);
+      lines.push(`  <g id="binding" fill="${mat.hex}" data-material="${escXml(mat.label)}">`);
+      lines.push(`    <polygon points="0,0 ${fmt(totalW)},0 ${fmt(totalW - bindW)},${fmt(bindW)} ${fmt(bindW)},${fmt(bindW)}" />`);
+      lines.push(`    <polygon points="0,${fmt(totalH)} ${fmt(bindW)},${fmt(totalH - bindW)} ${fmt(totalW - bindW)},${fmt(totalH - bindW)} ${fmt(totalW)},${fmt(totalH)}" />`);
+      lines.push(`    <polygon points="0,0 ${fmt(bindW)},${fmt(bindW)} ${fmt(bindW)},${fmt(totalH - bindW)} 0,${fmt(totalH)}" />`);
+      lines.push(`    <polygon points="${fmt(totalW)},0 ${fmt(totalW)},${fmt(totalH)} ${fmt(totalW - bindW)},${fmt(totalH - bindW)} ${fmt(totalW - bindW)},${fmt(bindW)}" />`);
+      lines.push("  </g>");
+    }
+
+    if (bdrW > 0) {
+      const mat = resolveFrameMaterial(state.borderSource, state.borderCustomHex);
+      const bx = bindW;
+      const by = bindW;
+      const bw = totalW - 2 * bindW;
+      lines.push(`  <g id="border" fill="${mat.hex}" data-material="${escXml(mat.label)}">`);
+      lines.push(`    <rect x="${fmt(bx)}" y="${fmt(by)}" width="${fmt(bw)}" height="${fmt(bdrW)}" />`);
+      lines.push(`    <rect x="${fmt(bx)}" y="${fmt(by + bdrW + centerH)}" width="${fmt(bw)}" height="${fmt(bdrW)}" />`);
+      lines.push(`    <rect x="${fmt(bx)}" y="${fmt(by + bdrW)}" width="${fmt(bdrW)}" height="${fmt(centerH)}" />`);
+      lines.push(`    <rect x="${fmt(bx + bw - bdrW)}" y="${fmt(by + bdrW)}" width="${fmt(bdrW)}" height="${fmt(centerH)}" />`);
+      lines.push("  </g>");
+    }
+
+    const groups = state.palette.map((c, idx) => ({
+      code: getFabricCode(idx),
+      name: getFabricDisplayName(c),
+      hex: rgbToHex(c.r, c.g, c.b).toUpperCase(),
+      isPrint: Boolean(c.patternDataUrl),
+      shapes: [],
+    }));
+
+    const cfg = getLayoutConfig();
+    if (cfg.stagger !== "none" && Array.isArray(state.layoutCells) && state.layoutCells.length > 0) {
+      for (let i = 0; i < state.layoutCells.length; i++) {
+        const cell = state.layoutCells[i];
+        const pA = state.gridAssignments[i] ?? 0;
+        const x = pad + cell.x0 * uDims.w;
+        const y = pad + cell.y0 * uDims.h;
+        const w = (cell.x1 - cell.x0) * uDims.w;
+        const h = (cell.y1 - cell.y0) * uDims.h;
+        if (groups[pA]) {
+          groups[pA].shapes.push(`    <rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(w)}" height="${fmt(h)}" />`);
+        }
+      }
+    } else {
+      const uw = uDims.w;
+      const uh = uDims.h;
+      for (let r = 0; r < rows; r++) {
+        const y = pad + r * uh;
+        for (let c = 0; c < cols; c++) {
+          const x = pad + c * uw;
+          const idx = r * cols + c;
+          const t = state.cellTypes[idx] || 0;
+          const pA = state.gridAssignments[idx] ?? 0;
+          if (t === 0) {
+            if (groups[pA]) {
+              groups[pA].shapes.push(`    <rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(uw)}" height="${fmt(uh)}" />`);
+            }
+          } else if (t === 1) {
+            const pB = state.gridAssignmentsB[idx] ?? pA;
+            if (groups[pA]) {
+              groups[pA].shapes.push(`    <polygon points="${fmt(x)},${fmt(y)} ${fmt(x + uw)},${fmt(y)} ${fmt(x)},${fmt(y + uh)}" />`);
+            }
+            if (groups[pB]) {
+              groups[pB].shapes.push(`    <polygon points="${fmt(x + uw)},${fmt(y)} ${fmt(x + uw)},${fmt(y + uh)} ${fmt(x)},${fmt(y + uh)}" />`);
+            }
+          } else {
+            const pB = state.gridAssignmentsB[idx] ?? pA;
+            if (groups[pA]) {
+              groups[pA].shapes.push(`    <polygon points="${fmt(x)},${fmt(y)} ${fmt(x)},${fmt(y + uh)} ${fmt(x + uw)},${fmt(y + uh)}" />`);
+            }
+            if (groups[pB]) {
+              groups[pB].shapes.push(`    <polygon points="${fmt(x)},${fmt(y)} ${fmt(x + uw)},${fmt(y)} ${fmt(x + uw)},${fmt(y + uh)}" />`);
+            }
+          }
+        }
+      }
+    }
+
+    groups.forEach((g) => {
+      if (g.shapes.length === 0) return;
+      const printTitle = g.isPrint ? `${g.name} (Custom Print)` : g.name;
+      lines.push(`  <g id="fabric-${g.code}" data-name="${escXml(g.name)}" fill="${g.hex}">`);
+      lines.push(`    <title>Fabric ${g.code}: ${escXml(printTitle)}</title>`);
+      lines.push(...g.shapes);
+      lines.push("  </g>");
+    });
+
+    lines.push("</svg>");
+    const blob = new Blob([lines.join("\n")], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${getExportFileSlug()}-quilt.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  async function exportColoringPagePdf() {
+    if (!state.image || state.palette.length === 0 || state.gridAssignments.length === 0) return;
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      showError("PDF export library is still loading. Please try again in a moment.");
+      return;
+    }
+    closeExportMorePopover();
+    const btn = exportColoringPdfBtn;
+    const origText = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Generating PDF...";
+    }
+    try {
+      const fontData = await loadPdfFonts();
+      const { jsPDF } = window.jspdf;
+      const isA4 = pageSizeSelect.value === "a4";
+      const unit = state.unit;
+      const cols = state.cols;
+      const rows = state.rows;
+      const finished = Math.max(0.1, state.finishedSquareSize);
+      const uDims = getUnitFinishedDims(finished, state.gridLayout);
+      const centerW = cols * uDims.w;
+      const centerH = rows * uDims.h;
+      const is225 = Math.abs(state.bindingStripIn - 2.25) < 0.05;
+      const bdrW = state.borderEnabled ? Math.max(0.25, state.borderWidth) : 0;
+      const bindW = state.bindingEnabled ? (unit === "cm" ? (is225 ? 0.95 : 1.27) : is225 ? 0.375 : 0.5) : 0;
+      const pad = bdrW + bindW;
+      const totalW = centerW + 2 * pad;
+      const totalH = centerH + 2 * pad;
+
+      const landscape = totalW > totalH * 1.12;
+      const doc = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "in", format: isA4 ? "a4" : "letter" });
+      const fonts = registerPdfFonts(doc, fontData);
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 0.55;
+      const contentW = pageW - margin * 2;
+      const includeLetters = exportColoringLetters ? exportColoringLetters.checked : false;
+
+      // Header
+      doc.setFont(fonts.sans, "bold");
+      doc.setFontSize(8.0);
+      doc.setTextColor(...PDF_THEME.accent);
+      doc.text("Color Your Own Quilt Plan / Miriam's Quiltcaster", margin, 0.48);
+
+      doc.setFont(fonts.display, "bold");
+      doc.setFontSize(17);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text(fitSingleLine(doc, getCurrentProjectTitle(), contentW - 2.2), margin, 0.76);
+
+      doc.setFont(fonts.mono, "bold");
+      doc.setFontSize(8.2);
+      doc.setTextColor(...PDF_THEME.textMuted);
+      doc.text(
+        `${formatPdfMeasure(totalW, unit)} \u00d7 ${formatPdfMeasure(totalH, unit)} (${cols}\u00d7${rows})`,
+        pageW - margin,
+        0.74,
+        { align: "right" }
+      );
+
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(0.018);
+      doc.line(margin, 0.88, pageW - margin, 0.88);
+
+      // Reserve clean bottom strip for blank swatch boxes
+      const activeSwatches = [];
+      state.palette.forEach((_, idx) => {
+        if ((state.usageCounts[idx] || 0) > 0) activeSwatches.push(getFabricCode(idx));
+      });
+      if (state.borderEnabled) activeSwatches.push("Bdr");
+      if (state.bindingEnabled) activeSwatches.push("Bnd");
+      const keyCols = Math.min(8, Math.max(4, activeSwatches.length));
+      const keyRows = Math.max(1, Math.ceil(activeSwatches.length / keyCols));
+      const keyRowH = 0.34;
+      const keyTopY = pageH - margin - 0.16 - keyRows * keyRowH - 0.24;
+
+      const drawTopY = 1.04;
+      const maxDrawH = Math.max(1.8, keyTopY - drawTopY - 0.14);
+      const scale = Math.min(contentW / totalW, maxDrawH / totalH);
+      const drawW = totalW * scale;
+      const drawH = totalH * scale;
+      const ox = margin + (contentW - drawW) / 2;
+      const oy = drawTopY + (maxDrawH - drawH) / 2;
+      const pxPad = pad * scale;
+      const pxBind = bindW * scale;
+      const pxBdr = bdrW * scale;
+
+      // Outer white canvas + crisp Sumi Indigo line art
+      doc.setFillColor(...PDF_THEME.surface);
+      doc.setDrawColor(...PDF_THEME.ink);
+      doc.setLineWidth(cols > 80 ? 0.004 : 0.009);
+      doc.rect(ox, oy, drawW, drawH, "FD");
+
+      if (pxBind > 0) {
+        doc.line(ox, oy, ox + pxBind, oy + pxBind);
+        doc.line(ox + drawW, oy, ox + drawW - pxBind, oy + pxBind);
+        doc.line(ox, oy + drawH, ox + pxBind, oy + drawH - pxBind);
+        doc.line(ox + drawW, oy + drawH, ox + drawW - pxBind, oy + drawH - pxBind);
+        doc.rect(ox + pxBind, oy + pxBind, drawW - 2 * pxBind, drawH - 2 * pxBind, "S");
+      }
+      if (pxBdr > 0) {
+        const bx = ox + pxBind;
+        const by = oy + pxBind;
+        const bw = drawW - 2 * pxBind;
+        const innerX = ox + pxPad;
+        const innerY = oy + pxPad;
+        const innerW = centerW * scale;
+        const innerH = centerH * scale;
+        doc.line(bx, innerY, bx + bw, innerY);
+        doc.line(bx, innerY + innerH, bx + bw, innerY + innerH);
+        doc.line(innerX, innerY, innerX, innerY + innerH);
+        doc.line(innerX + innerW, innerY, innerX + innerW, innerY + innerH);
+      }
+
+      const gx0 = ox + pxPad;
+      const gy0 = oy + pxPad;
+      const cellWIn = uDims.w * scale;
+      const cellHIn = uDims.h * scale;
+      const cellMinIn = Math.min(cellWIn, cellHIn);
+      doc.setLineWidth(cols > 80 ? 0.0035 : 0.0075);
+
+      const cfg = getLayoutConfig();
+      if (cfg.stagger !== "none" && Array.isArray(state.layoutCells) && state.layoutCells.length > 0) {
+        for (let i = 0; i < state.layoutCells.length; i++) {
+          const cell = state.layoutCells[i];
+          const rx = gx0 + cell.x0 * cellWIn;
+          const ry = gy0 + cell.y0 * cellHIn;
+          const rw = (cell.x1 - cell.x0) * cellWIn;
+          const rh = (cell.y1 - cell.y0) * cellHIn;
+          doc.setDrawColor(...PDF_THEME.ink);
+          doc.rect(rx, ry, rw, rh, "S");
+          if (includeLetters && cellMinIn >= 0.14) {
+            const code = getFabricCode(state.gridAssignments[i] ?? 0);
+            doc.setFont(fonts.mono, "bold");
+            doc.setFontSize(Math.min(7.5, Math.max(4.5, cellMinIn * 24)));
+            doc.setTextColor(...PDF_THEME.borderStrong);
+            doc.text(cell.isHalf ? `${code}½` : code, rx + rw / 2, ry + rh * 0.64, { align: "center" });
+          }
+        }
+      } else {
+        for (let r = 0; r < rows; r++) {
+          const ry = gy0 + r * cellHIn;
+          for (let c = 0; c < cols; c++) {
+            const rx = gx0 + c * cellWIn;
+            const idx = r * cols + c;
+            const t = state.cellTypes[idx] || 0;
+            doc.setDrawColor(...PDF_THEME.ink);
+            doc.rect(rx, ry, cellWIn, cellHIn, "S");
+            if (t === 1) {
+              doc.line(rx, ry + cellHIn, rx + cellWIn, ry);
+            } else if (t === 2) {
+              doc.line(rx, ry, rx + cellWIn, ry + cellHIn);
+            }
+            if (includeLetters && cellMinIn >= 0.14) {
+              const cA = getFabricCode(state.gridAssignments[idx] ?? 0);
+              doc.setFont(fonts.mono, "bold");
+              doc.setTextColor(...PDF_THEME.borderStrong);
+              if (t === 0) {
+                doc.setFontSize(Math.min(7.5, Math.max(4.5, cellMinIn * 24)));
+                doc.text(cA, rx + cellWIn / 2, ry + cellHIn * 0.64, { align: "center" });
+              } else {
+                const cB = getFabricCode(state.gridAssignmentsB[idx] ?? 0);
+                doc.setFontSize(Math.min(5.6, Math.max(3.8, cellMinIn * 15)));
+                if (t === 1) {
+                  doc.text(cA, rx + cellWIn * 0.27, ry + cellHIn * 0.37, { align: "center" });
+                  doc.text(cB, rx + cellWIn * 0.73, ry + cellHIn * 0.85, { align: "center" });
+                } else {
+                  doc.text(cA, rx + cellWIn * 0.27, ry + cellHIn * 0.85, { align: "center" });
+                  doc.text(cB, rx + cellWIn * 0.73, ry + cellHIn * 0.37, { align: "center" });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Blank Swatch Key Boxes for colored pencils or taped fabric snips
+      doc.setFont(fonts.sans, "bold");
+      doc.setFontSize(7.8);
+      doc.setTextColor(...PDF_THEME.ink);
+      doc.text("Fabric Coloring Key (color boxes or tape fabric swatches)", margin, keyTopY + 0.12);
+
+      const boxGap = 0.1;
+      const slotW = (contentW - boxGap * (keyCols - 1)) / keyCols;
+      const startKeyY = keyTopY + 0.22;
+      activeSwatches.forEach((lbl, i) => {
+        const kc = i % keyCols;
+        const kr = Math.floor(i / keyCols);
+        const sx = margin + kc * (slotW + boxGap);
+        const sy = startKeyY + kr * keyRowH;
+        doc.setFillColor(...PDF_THEME.surface);
+        doc.setDrawColor(...PDF_THEME.ink);
+        doc.setLineWidth(0.01);
+        doc.roundedRect(sx, sy, 0.26, 0.26, 0.02, 0.02, "FD");
+        doc.setFont(fonts.mono, "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(...PDF_THEME.ink);
+        doc.text(lbl, sx + 0.13, sy + 0.175, { align: "center" });
+        doc.setDrawColor(...PDF_THEME.borderStrong);
+        doc.setLineWidth(0.007);
+        doc.line(sx + 0.32, sy + 0.22, sx + slotW - 0.04, sy + 0.22);
+      });
+
+      doc.save(`${getExportFileSlug()}-coloring-page.pdf`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+  }
+
+  if (exportPngBtn) exportPngBtn.addEventListener("click", exportHighResPng);
+  if (exportSvgBtn) exportSvgBtn.addEventListener("click", exportVectorSvg);
+  if (exportColoringPdfBtn) exportColoringPdfBtn.addEventListener("click", exportColoringPagePdf);
 
   // Auto-detect default region mode from browser signals (IANA timezone + Intl locale + navigator.languages)
   function detectDefaultRegionMode() {
@@ -8331,12 +9057,14 @@
         (swatchPopover && !swatchPopover.hidden) ||
         (mathPropsPopover && !mathPropsPopover.hidden) ||
         (mathMenuPopover && !mathMenuPopover.hidden) ||
-        (mapPopover && !mapPopover.hidden);
+        (mapPopover && !mapPopover.hidden) ||
+        (exportMorePopover && !exportMorePopover.hidden);
       closeHistoryPopover();
       closeSwatchPopover();
       closeMathPropsPopover();
       closeMathMenuPopover();
       closeMapPopover();
+      closeExportMorePopover();
       if (!hadPopover && !isTyping) {
         if (state.paintMode) setPaintMode(false);
         if (state.panMode) setPanMode(false);
@@ -8376,7 +9104,22 @@
     } else if (e.code === "Space" && !e.repeat && state.paintMode) {
       e.preventDefault();
       spaceTempPan = true;
+      spaceReturnToPaint = true;
       setPanMode(true);
+    } else if (e.code === "Space" && !e.repeat && !state.paintMode && (state.viewportZoom || 1) > 1.01) {
+      e.preventDefault();
+      spaceTempPan = true;
+      spaceReturnToPaint = false;
+      syncCanvasDragCursor();
+    } else if (e.key === "=" || e.key === "+") {
+      e.preventDefault();
+      setViewportZoom((state.viewportZoom || 1) * 1.25);
+    } else if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      setViewportZoom((state.viewportZoom || 1) / 1.25);
+    } else if (e.key === "0") {
+      e.preventDefault();
+      setViewportZoom(1);
     } else if (key === "b") {
       e.preventDefault();
       setPaintMode(true, "color");
@@ -8598,6 +9341,8 @@
     canvasFrame.hidden = true;
     exportBar.hidden = true;
     cropStage.hidden = false;
+    closeExportMorePopover();
+    hideHoverCellHud();
 
     renderCropCanvas();
   }
@@ -8664,12 +9409,12 @@
     const ih = ch - CROP_PAD * 2;
 
     cropCtx.clearRect(0, 0, cw, ch);
-    cropCtx.fillStyle = "#221f1a";
+    cropCtx.fillStyle = "#101b29";
     cropCtx.fillRect(0, 0, cw, ch);
     cropCtx.drawImage(state.image, CROP_PAD, CROP_PAD, iw, ih);
 
     // Dim outside area
-    cropCtx.fillStyle = "rgba(22, 19, 16, 0.58)";
+    cropCtx.fillStyle = "rgba(16, 27, 41, 0.62)";
     cropCtx.fillRect(0, 0, cw, ch);
 
     const bx = CROP_PAD + draftCrop.x * iw;
@@ -8722,7 +9467,7 @@
     const pillH = 22;
     const pillX = Math.max(CROP_PAD + 4, Math.min(cw - CROP_PAD - pillW - 4, bx + (bw - pillW) / 2));
     const pillY = by + 10 + pillH < by + bh - 24 ? by + 10 : Math.max(4, by - pillH - 6);
-    cropCtx.fillStyle = "rgba(34, 31, 26, 0.84)";
+    cropCtx.fillStyle = "rgba(16, 27, 41, 0.86)";
     cropCtx.beginPath();
     if (cropCtx.roundRect) {
       cropCtx.roundRect(pillX, pillY, pillW, pillH, 11);
@@ -8747,7 +9492,7 @@
     cropCtx.save();
     cropCtx.beginPath();
     cropCtx.arc(cx, cy, isMoveActive ? 17 : 15, 0, Math.PI * 2);
-    cropCtx.fillStyle = isMoveActive ? "rgba(184, 77, 44, 0.92)" : "rgba(34, 31, 26, 0.72)";
+    cropCtx.fillStyle = isMoveActive ? "rgba(29, 78, 137, 0.92)" : "rgba(16, 27, 41, 0.74)";
     cropCtx.fill();
     cropCtx.lineWidth = 2;
     cropCtx.strokeStyle = "#ffffff";
@@ -8786,10 +9531,10 @@
       const r = isHovered ? baseR + 2.5 : baseR;
       cropCtx.beginPath();
       cropCtx.arc(h.x, h.y, r, 0, Math.PI * 2);
-      cropCtx.fillStyle = isHovered ? "#b84d2c" : "#ffffff";
+      cropCtx.fillStyle = isHovered ? "#1d4e89" : "#ffffff";
       cropCtx.fill();
       cropCtx.lineWidth = 2.5;
-      cropCtx.strokeStyle = isHovered ? "#ffffff" : "#b84d2c";
+      cropCtx.strokeStyle = isHovered ? "#ffffff" : "#1d4e89";
       cropCtx.stroke();
     });
   }
@@ -10376,14 +11121,18 @@
 
   function syncCanvasDragCursor() {
     if (!quiltCanvas) return;
+    const isZoomed = (state.viewportZoom || 1) > 1.01;
     const canDrag =
       !state.paintMode &&
       !state.showingOriginal &&
-      (state.panMode || Boolean(state.activeMathPattern || state.activeMap));
+      (state.panMode || isZoomed || Boolean(state.activeMathPattern || state.activeMap));
     quiltCanvas.classList.toggle("is-draggable", canDrag);
   }
 
   let spaceTempPan = false;
+  let spaceReturnToPaint = false;
+  let activeViewportPan = null;
+  const activeTouchPointers = new Map();
   function setPanMode(enabled) {
     const next = Boolean(enabled);
     if (next && state.paintMode) {
@@ -10440,8 +11189,12 @@
   window.addEventListener("keyup", (e) => {
     if (e.code === "Space" && spaceTempPan) {
       spaceTempPan = false;
-      if (state.panMode) {
+      const shouldReturnPaint = spaceReturnToPaint;
+      spaceReturnToPaint = false;
+      if (shouldReturnPaint) {
         setPaintMode(true);
+      } else {
+        syncCanvasDragCursor();
       }
     }
   });
@@ -15291,6 +16044,8 @@
   }
 
   quiltCanvas.addEventListener("pointerdown", (e) => {
+    if (activeViewportPan || activeTouchPointers.size >= 2) return;
+    if ((state.viewportZoom || 1) > 1.01 && (state.panMode || spaceTempPan || e.button === 1)) return;
     if (state.paintMode || !state.image || state.showingOriginal) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
 
@@ -15612,13 +16367,13 @@
       const bh = Math.max(2, padPx + Math.round(hovered.y1 * cellH) - by);
       quiltCtx.save();
       if (!isEyedropper) {
-        quiltCtx.fillStyle = "rgba(184, 77, 44, 0.18)";
+        quiltCtx.fillStyle = "rgba(29, 78, 137, 0.18)";
         quiltCtx.fillRect(bx, by, bw, bh);
       }
       quiltCtx.strokeStyle = "rgba(255, 255, 255, 0.92)";
       quiltCtx.lineWidth = 3;
       quiltCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-      quiltCtx.strokeStyle = isEyedropper ? "#221f1a" : "#b84d2c";
+      quiltCtx.strokeStyle = isEyedropper ? "#101b29" : "#1d4e89";
       quiltCtx.lineWidth = 1.6;
       quiltCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
       quiltCtx.restore();
@@ -15645,7 +16400,7 @@
       quiltCtx.strokeStyle = "rgba(255, 255, 255, 0.95)";
       quiltCtx.lineWidth = 3;
       quiltCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-      quiltCtx.strokeStyle = "#221f1a";
+      quiltCtx.strokeStyle = "#101b29";
       quiltCtx.lineWidth = 1.6;
       quiltCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
       quiltCtx.restore();
@@ -15654,7 +16409,7 @@
     }
     if (state.paintBrush === "hst") {
       // Light footprint wash + highlight ONLY the cells inside the brush where triangles actually smooth an edge!
-      quiltCtx.fillStyle = "rgba(184, 77, 44, 0.08)";
+      quiltCtx.fillStyle = "rgba(29, 78, 137, 0.08)";
       quiltCtx.fillRect(bx, by, bw, bh);
 
       for (let r = r0; r <= r1; r++) {
@@ -15663,7 +16418,7 @@
           if (diag > 0) {
             const cx = padPx + c * squarePx;
             const cy = padPx + r * squarePx;
-            quiltCtx.fillStyle = "rgba(184, 77, 44, 0.28)";
+            quiltCtx.fillStyle = "rgba(29, 78, 137, 0.28)";
             quiltCtx.fillRect(cx, cy, squarePx, squarePx);
             if (squarePx >= 8) {
               quiltCtx.strokeStyle = "rgba(255, 255, 255, 0.9)";
@@ -15690,18 +16445,18 @@
       quiltCtx.fillRect(bx, by, bw, bh);
     }
 
-    // Crisp dual-stroke brush outline (white halo + terracotta/teal/slate inner border)
+    // Crisp dual-stroke brush outline (white halo + Puget Cobalt / teal / slate inner border)
     quiltCtx.strokeStyle = "rgba(255, 255, 255, 0.92)";
     quiltCtx.lineWidth = 3;
     quiltCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
     quiltCtx.strokeStyle =
       state.paintBrush === "hst"
-        ? "#b84d2c"
+        ? "#1d4e89"
         : state.paintBrush === "smooth"
           ? "#2f7d6f"
           : state.paintBrush === "square"
             ? "#3a6b7c"
-            : "#46413a";
+            : "#475569";
     quiltCtx.lineWidth = 1.6;
     quiltCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
 
@@ -15719,7 +16474,7 @@
       quiltCtx.moveTo(x0, y0);
       quiltCtx.lineTo(x1, y1);
       quiltCtx.stroke();
-      quiltCtx.strokeStyle = "#b84d2c";
+      quiltCtx.strokeStyle = "#1d4e89";
       quiltCtx.lineWidth = 1.6;
       quiltCtx.beginPath();
       quiltCtx.moveTo(x0, y0);
@@ -16559,6 +17314,215 @@
     }
   });
 
+  // --- Feature 2: Canvas Viewport Zoom, Pan, Pinch & Live Hover Cell Inspector HUD ---
+  function updateHoverCellHud(clientX, clientY) {
+    if (!hoverCellHud || !state.image || state.showingOriginal || activeTouchPointers.size >= 2) {
+      hideHoverCellHud();
+      return;
+    }
+    const cell = clientToQuiltCell(clientX, clientY);
+    if (!cell) {
+      hideHoverCellHud();
+      return;
+    }
+
+    const cfg = getLayoutConfig();
+    const uDims = getUnitFinishedDims(Math.max(0.1, state.finishedSquareSize), state.gridLayout);
+    let cellType = 0;
+    let pA = 0;
+    let pB = -1;
+    let isHalf = false;
+
+    if (cfg.stagger !== "none" && state.layoutCells.length > 0) {
+      const idx =
+        cell.cellIdx != null
+          ? cell.cellIdx
+          : state.layoutCells.findIndex((item) => item.c === cell.col && item.r === cell.row);
+      const lc = idx >= 0 ? state.layoutCells[idx] : null;
+      pA = idx >= 0 ? state.gridAssignments[idx] ?? 0 : 0;
+      isHalf = Boolean(lc && lc.isHalf);
+    } else {
+      const idx = cell.row * state.cols + cell.col;
+      if (idx < 0 || idx >= state.gridAssignments.length) {
+        hideHoverCellHud();
+        return;
+      }
+      cellType = state.cellTypes[idx] || 0;
+      pA = state.gridAssignments[idx] ?? 0;
+      pB = cellType !== 0 ? state.gridAssignmentsB[idx] ?? pA : -1;
+    }
+
+    const palA = state.palette[pA];
+    const palB = cellType !== 0 && pB >= 0 ? state.palette[pB] : null;
+    if (!palA) {
+      hideHoverCellHud();
+      return;
+    }
+
+    if (hoverHudCoord) {
+      hoverHudCoord.textContent = `R${cell.row + 1} · C${cell.col + 1}`;
+    }
+
+    if (hoverHudSwatches) {
+      hoverHudSwatches.innerHTML = "";
+      const chipA = document.createElement("span");
+      chipA.className = "hover-hud-chip";
+      chipA.style.backgroundColor = rgbToHex(palA.r, palA.g, palA.b);
+      hoverHudSwatches.appendChild(chipA);
+      if (palB) {
+        const chipB = document.createElement("span");
+        chipB.className = "hover-hud-chip";
+        chipB.style.backgroundColor = rgbToHex(palB.r, palB.g, palB.b);
+        hoverHudSwatches.appendChild(chipB);
+      }
+    }
+
+    if (hoverHudName) {
+      const codeA = getFabricCode(pA);
+      const nameA = getFabricDisplayName(palA);
+      if (palB) {
+        const sep = cellType === 1 ? "/" : "\\";
+        hoverHudName.textContent = `${sep} HST: ${codeA} + ${getFabricCode(pB)}`;
+      } else {
+        hoverHudName.textContent = `${codeA}${isHalf ? "½" : ""} · ${nameA}`;
+      }
+    }
+
+    if (hoverHudPos) {
+      const posX = formatMeasure((cell.col + 1) * uDims.w, state.unit);
+      const posY = formatMeasure((cell.row + 1) * uDims.h, state.unit);
+      hoverHudPos.textContent = `${posX} × ${posY}`;
+    }
+
+    hoverCellHud.hidden = false;
+  }
+
+  if (zoomOutBtn) {
+    zoomOutBtn.addEventListener("click", () => setViewportZoom((state.viewportZoom || 1) / 1.25));
+  }
+  if (zoomInBtn) {
+    zoomInBtn.addEventListener("click", () => setViewportZoom((state.viewportZoom || 1) * 1.25));
+  }
+  if (zoomFitBtn) {
+    zoomFitBtn.addEventListener("click", () => setViewportZoom(1));
+  }
+  if (zoomPresetSelect) {
+    zoomPresetSelect.addEventListener("change", () => {
+      const v = parseFloat(zoomPresetSelect.value);
+      if (!Number.isNaN(v)) setViewportZoom(v);
+    });
+  }
+
+  if (canvasFrame) {
+    canvasFrame.addEventListener(
+      "wheel",
+      (e) => {
+        if (!state.image || state.showingOriginal || (!e.ctrlKey && !e.metaKey)) return;
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0045);
+        setViewportZoom((state.viewportZoom || 1) * factor, e.clientX, e.clientY);
+      },
+      { passive: false }
+    );
+  }
+
+  let activePinchGesture = null;
+  if (quiltViewportClip) {
+    quiltViewportClip.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!state.image || state.showingOriginal) return;
+
+        if (e.pointerType === "touch") {
+          activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (activeTouchPointers.size === 2) {
+            e.preventDefault();
+            e.stopPropagation();
+            activePaintStroke = null;
+            activeCanvasPan = null;
+            activeViewportPan = null;
+            hideHoverCellHud();
+            const pts = Array.from(activeTouchPointers.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            const midX = (pts[0].x + pts[1].x) / 2;
+            const midY = (pts[0].y + pts[1].y) / 2;
+            activePinchGesture = { startDist: Math.max(10, dist), startZoom: state.viewportZoom || 1, lastMidX: midX, lastMidY: midY };
+            return;
+          }
+        }
+
+        const z = state.viewportZoom || 1;
+        const wantsViewportPan = e.button === 1 || (z > 1.01 && (state.panMode || spaceTempPan || !state.paintMode && !state.activeMathPattern && !state.activeMap));
+        if (wantsViewportPan) {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            quiltViewportClip.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore synthetic events
+          }
+          quiltCanvas.classList.add("is-dragging");
+          activeViewportPan = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origPanX: state.viewportPanX || 0,
+            origPanY: state.viewportPanY || 0,
+          };
+        }
+      },
+      { capture: true }
+    );
+
+    quiltViewportClip.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch" && activeTouchPointers.has(e.pointerId)) {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePinchGesture && activeTouchPointers.size === 2) {
+          e.preventDefault();
+          const pts = Array.from(activeTouchPointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          state.viewportPanX += midX - activePinchGesture.lastMidX;
+          state.viewportPanY += midY - activePinchGesture.lastMidY;
+          activePinchGesture.lastMidX = midX;
+          activePinchGesture.lastMidY = midY;
+          setViewportZoom(activePinchGesture.startZoom * (dist / activePinchGesture.startDist), midX, midY);
+          return;
+        }
+      }
+
+      if (activeViewportPan && e.pointerId === activeViewportPan.pointerId) {
+        e.preventDefault();
+        state.viewportPanX = activeViewportPan.origPanX + (e.clientX - activeViewportPan.startX);
+        state.viewportPanY = activeViewportPan.origPanY + (e.clientY - activeViewportPan.startY);
+        applyViewportTransform({ redrawRulers: true });
+        return;
+      }
+
+      if (e.pointerType !== "touch") {
+        updateHoverCellHud(e.clientX, e.clientY);
+      }
+    });
+
+    const endClipPointer = (e) => {
+      if (e.pointerType === "touch") {
+        activeTouchPointers.delete(e.pointerId);
+        if (activeTouchPointers.size < 2) activePinchGesture = null;
+      }
+      if (activeViewportPan && e.pointerId === activeViewportPan.pointerId) {
+        activeViewportPan = null;
+        quiltCanvas.classList.remove("is-dragging");
+      }
+    };
+
+    quiltViewportClip.addEventListener("pointerup", endClipPointer);
+    quiltViewportClip.addEventListener("pointercancel", endClipPointer);
+    quiltViewportClip.addEventListener("pointerleave", () => {
+      if (!activeViewportPan) hideHoverCellHud();
+    });
+  }
+
   // --- Automatic Local Draft Persistence (IndexedDB) so refreshes never lose edits ---
   const DRAFT_DB_NAME = "quiltcaster_studio_db";
   const DRAFT_STORE = "drafts";
@@ -16689,7 +17653,7 @@
     if (!tipEl) return;
     const canHover = typeof window.matchMedia === "function" && window.matchMedia("(hover: hover)").matches;
     const TOOL_SELECTOR =
-      ".preview-toolbar button[title], .paint-toolbar button[title], .paint-toolbar label[title], .topbar-actions button[title], .quilt-dimensions-card button[title]";
+      ".preview-toolbar button[title], .paint-toolbar button[title], .paint-toolbar label[title], .topbar-actions button[title], .quilt-dimensions-card button[title], .canvas-zoom-pill button[title]";
     let activeTarget = null;
     let savedTitle = "";
     let showTimer = null;

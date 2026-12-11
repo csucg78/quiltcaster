@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#f6f2eb" />
+  <meta name="theme-color" content="#f7f8f5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Quiltcaster" />
@@ -11,8 +11,11 @@
   <link rel="icon" type="image/png" sizes="64x64" href="favicon-v3.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-v3.png" />
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon-v3.png" />
-  <link rel="manifest" href="site.webmanifest?v=101" />
-  <link rel="stylesheet" href="styles.css?v=117" />
+  <link rel="manifest" href="site.webmanifest?v=102" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=120" />
 </head>
 <body>
   <header class="topbar">
@@ -20,7 +23,7 @@
       <img class="brand-icon" src="apple-touch-icon-v3.png" width="38" height="38" alt="Miriam" />
       <div>
         <h1>Miriam's Quiltcaster</h1>
-        <p class="tagline">A quilt design studio built on Samish Island.</p>
+        <p class="tagline">Samish Island quilt design studio</p>
       </div>
     </div>
     <div class="topbar-actions" id="topbar-actions" hidden>
@@ -83,8 +86,8 @@
       <span class="topbar-divider topbar-divider-end" aria-hidden="true"></span>
     </div>
     <div class="segmented region-toggle" role="radiogroup" aria-label="Units and paper standard">
-      <button type="button" class="segmented-btn is-active" data-region="us" role="radio" aria-checked="true" title="US mode: Inches, Yards &amp; Letter paper">US · in</button>
-      <button type="button" class="segmented-btn" data-region="metric" role="radio" aria-checked="false" title="Metric mode (Rest of World): Centimeters, Meters &amp; A4 paper">Metric · cm</button>
+      <button type="button" class="segmented-btn is-active" data-region="us" role="radio" aria-checked="true" title="US mode: Inches, Yards &amp; Letter paper">US (in)</button>
+      <button type="button" class="segmented-btn" data-region="metric" role="radio" aria-checked="false" title="Metric mode (Rest of World): Centimeters, Meters &amp; A4 paper">Metric (cm)</button>
     </div>
   </header>
 
@@ -98,54 +101,108 @@
         tabindex="0"
         aria-label="Drop an image here or click to choose an image"
       >
-        <div class="drop-stitch-frame" aria-hidden="true"></div>
+        <div class="drop-layout">
+          <div class="drop-editorial">
+            <div class="drop-mark">
+              <img class="drop-hero-icon" src="apple-touch-icon-v3.png" width="40" height="40" alt="Miriam" />
+              <span class="drop-origin">Built on Samish Island</span>
+            </div>
 
-        <div class="drop-content">
-          <div class="drop-icon" aria-hidden="true">
-            <div class="drop-medallion">
-              <img class="drop-hero-icon" src="icon-192-v3.png" width="76" height="76" alt="Miriam" />
+            <h2>Turn photos, maps, or patterns into sew-ready quilts.</h2>
+
+            <p class="drop-lead">
+              Design square and 45° Half-Square Triangle quilts right in your browser, matched to real Kona and designer fabrics with printable PDF cutting booklets, true-scale SVG, and high-res PNG exports.
+            </p>
+
+            <div class="drop-actions">
+              <button type="button" class="btn btn-primary btn-landing" id="browse-image-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                Choose an image
+              </button>
+              <button type="button" class="btn btn-secondary btn-landing" id="blank-quilt-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
+                Start blank canvas
+              </button>
+              <button type="button" class="btn btn-secondary btn-landing" id="open-pattern-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Open .quilt file
+              </button>
+            </div>
+
+            <div class="drop-capabilities" aria-label="Studio highlights">
+              <div class="drop-capability">
+                <strong>53 pattern generators</strong>
+                <span>Botanicals, fractals, maps, and soundwaves</span>
+              </div>
+              <div class="drop-capability">
+                <strong>Real fabric catalogs</strong>
+                <span>Kona Cotton, Moda Bella, and custom prints</span>
+              </div>
+              <div class="drop-capability">
+                <strong>Print and cutter ready</strong>
+                <span>PDF booklets, Vector SVG, PNG, and line art</span>
+              </div>
             </div>
           </div>
 
-          <h2>Drop a photo to begin</h2>
-
-          <div class="drop-actions">
-            <button type="button" class="btn btn-primary btn-landing" id="browse-image-btn">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-              Choose an Image
-            </button>
-            <button type="button" class="btn btn-secondary btn-landing" id="blank-quilt-btn">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
-              Blank Canvas
-            </button>
-            <button type="button" class="btn btn-secondary btn-landing" id="open-pattern-btn">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-              Open .quilt Pattern
-            </button>
-          </div>
-
-          <div class="drop-steps" aria-hidden="true">
-            <div class="drop-step">
-              <span class="drop-step-num">01</span>
-              <span class="drop-step-text">Squares &amp; HSTs</span>
+          <div class="drop-mat">
+            <div class="drop-mat-specimen" aria-hidden="true">
+              <svg class="drop-quilt-svg" viewBox="0 0 240 240" width="240" height="240" shape-rendering="crispEdges">
+                <!-- Outer border frame -->
+                <rect x="0" y="0" width="240" height="240" fill="#FFFFFF" />
+                <!-- Row 1 -->
+                <polygon points="0,0 60,0 0,60" fill="#E6E9E2" />
+                <polygon points="60,0 60,60 0,60" fill="#1D4E89" />
+                <polygon points="60,0 120,0 120,60" fill="#1D4E89" />
+                <polygon points="60,0 60,60 120,60" fill="#101B29" />
+                <polygon points="120,0 180,0 120,60" fill="#101B29" />
+                <polygon points="180,0 180,60 120,60" fill="#1D4E89" />
+                <polygon points="180,0 240,0 240,60" fill="#1D4E89" />
+                <polygon points="180,0 180,60 240,60" fill="#E6E9E2" />
+                <!-- Row 2 -->
+                <polygon points="0,60 60,60 60,120" fill="#101B29" />
+                <polygon points="0,60 0,120 60,120" fill="#6B8CAE" />
+                <polygon points="60,60 120,60 60,120" fill="#FFFFFF" />
+                <polygon points="120,60 120,120 60,120" fill="#1D4E89" />
+                <polygon points="120,60 180,60 180,120" fill="#1D4E89" />
+                <polygon points="120,60 120,120 180,120" fill="#FFFFFF" />
+                <polygon points="180,60 240,60 180,120" fill="#6B8CAE" />
+                <polygon points="240,60 240,120 180,120" fill="#101B29" />
+                <!-- Row 3 -->
+                <polygon points="0,120 60,120 0,180" fill="#6B8CAE" />
+                <polygon points="60,120 60,180 0,180" fill="#101B29" />
+                <polygon points="60,120 120,120 120,180" fill="#1D4E89" />
+                <polygon points="60,120 60,180 120,180" fill="#FFFFFF" />
+                <polygon points="120,120 180,120 120,180" fill="#C83E2B" />
+                <polygon points="180,120 180,180 120,180" fill="#FFFFFF" />
+                <polygon points="180,120 240,120 240,180" fill="#101B29" />
+                <polygon points="180,120 180,180 240,180" fill="#6B8CAE" />
+                <!-- Row 4 -->
+                <polygon points="0,180 60,180 60,240" fill="#1D4E89" />
+                <polygon points="0,180 0,240 60,240" fill="#E6E9E2" />
+                <polygon points="60,180 120,180 60,240" fill="#101B29" />
+                <polygon points="120,180 120,240 60,240" fill="#1D4E89" />
+                <polygon points="120,180 180,180 180,240" fill="#1D4E89" />
+                <polygon points="120,180 120,240 180,240" fill="#101B29" />
+                <polygon points="180,180 240,180 180,240" fill="#E6E9E2" />
+                <polygon points="240,180 240,240 180,240" fill="#1D4E89" />
+                <!-- Pieced seam grid hairlines -->
+                <g stroke="#F7F8F5" stroke-width="1" opacity="0.6">
+                  <line x1="60" y1="0" x2="60" y2="240" />
+                  <line x1="120" y1="0" x2="120" y2="240" />
+                  <line x1="180" y1="0" x2="180" y2="240" />
+                  <line x1="0" y1="60" x2="240" y2="60" />
+                  <line x1="0" y1="120" x2="240" y2="120" />
+                  <line x1="0" y1="180" x2="240" y2="180" />
+                </g>
+              </svg>
             </div>
-            <span class="drop-step-sep"></span>
-            <div class="drop-step">
-              <span class="drop-step-num">02</span>
-              <span class="drop-step-text">Kona &amp; Bella Palette</span>
+            <p class="drop-cue">Drop a photo or <code>.quilt</code> file anywhere here, or click to browse</p>
+            <div class="drop-mat-links">
+              <a href="about.html" class="drop-guide-link">Read the studio guide</a>
+              <span class="drop-link-sep" aria-hidden="true">/</span>
+              <a href="changelog.html" class="drop-guide-link">Release notes</a>
             </div>
-            <span class="drop-step-sep"></span>
-            <div class="drop-step">
-              <span class="drop-step-num">03</span>
-              <span class="drop-step-text">Printable PDF Pattern</span>
-            </div>
-          </div>
-
-          <div class="drop-learn-more">
-            <a href="about.html" class="drop-guide-link">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-              <span>See everything Quiltcaster can do — full feature guide →</span>
-            </a>
           </div>
         </div>
       </div>
@@ -961,11 +1018,34 @@
               <span class="ruler-badge" id="preview-ruler-width">60"</span>
             </div>
             <div class="ruler-corner" aria-hidden="true"></div>
-            <canvas id="quilt-canvas"></canvas>
+            <div class="quilt-viewport-clip" id="quilt-viewport-clip">
+              <canvas id="quilt-canvas"></canvas>
+            </div>
             <div class="ruler-side" aria-hidden="true">
               <canvas class="ruler-ticks-canvas" id="ruler-side-canvas" aria-hidden="true"></canvas>
               <span class="ruler-badge" id="preview-ruler-height">45"</span>
             </div>
+          </div>
+          <div class="hover-cell-hud" id="hover-cell-hud" hidden aria-live="off">
+            <span class="hover-hud-coord" id="hover-hud-coord"></span>
+            <span class="hover-hud-sep" aria-hidden="true">·</span>
+            <span class="hover-hud-swatches" id="hover-hud-swatches"></span>
+            <span class="hover-hud-name" id="hover-hud-name"></span>
+            <span class="hover-hud-sep" aria-hidden="true">·</span>
+            <span class="hover-hud-pos" id="hover-hud-pos"></span>
+          </div>
+          <div class="canvas-zoom-pill" id="canvas-zoom-pill" role="group" aria-label="Canvas viewport zoom">
+            <button type="button" class="btn btn-ghost btn-small zoom-pill-btn" id="zoom-out-btn" title="Zoom out (-)" aria-label="Zoom out">−</button>
+            <select id="zoom-preset-select" class="zoom-preset-select" aria-label="Canvas zoom level" title="Select viewport zoom level">
+              <option value="0.5">50%</option>
+              <option value="1" selected>100%</option>
+              <option value="1.5">150%</option>
+              <option value="2">200%</option>
+              <option value="4">400%</option>
+              <option value="8">800%</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-small zoom-pill-btn" id="zoom-in-btn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+            <button type="button" class="btn btn-ghost btn-small zoom-pill-btn zoom-fit-btn" id="zoom-fit-btn" title="Reset zoom to Fit (0)" disabled>Fit</button>
           </div>
           <div class="drop-overlay" id="drop-overlay" hidden>
             <span>Drop to replace image</span>
@@ -1007,6 +1087,44 @@
             </div>
           </div>
           <div class="export-actions">
+            <div class="export-more-wrap" id="export-more-wrap">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                id="export-more-btn"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                title="Export High-Res PNG, Vector SVG, or B&amp;W Coloring Page PDF"
+              >
+                More ▾
+              </button>
+              <div class="export-more-popover" id="export-more-popover" role="dialog" aria-label="Additional export formats" hidden>
+                <div class="export-more-head">
+                  <strong>Additional Exports</strong>
+                  <button type="button" class="swatch-popover-close" id="export-more-close" aria-label="Close exports menu">&times;</button>
+                </div>
+                <div class="export-more-section">
+                  <div class="export-more-title">High-Res PNG <span class="export-more-badge">2400 px</span></div>
+                  <div class="export-more-checks">
+                    <label class="export-more-check"><input type="checkbox" id="export-png-seams" checked /> Include seam lines</label>
+                    <label class="export-more-check"><input type="checkbox" id="export-png-rulers" checked /> Include dimensions &amp; rulers</label>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-small export-more-action" id="export-png-btn">Download PNG</button>
+                </div>
+                <div class="export-more-section">
+                  <div class="export-more-title">Vector SVG <span class="export-more-badge">True Scale</span></div>
+                  <p class="export-more-hint">Physical in/cm dimensions grouped by fabric layer for Cricut, Illustrator, or longarm.</p>
+                  <button type="button" class="btn btn-secondary btn-small export-more-action" id="export-svg-btn">Download SVG</button>
+                </div>
+                <div class="export-more-section">
+                  <div class="export-more-title">Color Your Own PDF <span class="export-more-badge">B&amp;W Line Art</span></div>
+                  <div class="export-more-checks">
+                    <label class="export-more-check"><input type="checkbox" id="export-coloring-letters" /> Include fabric letter key in cells</label>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-small export-more-action" id="export-coloring-pdf-btn">Download Coloring PDF</button>
+                </div>
+              </div>
+            </div>
             <button
               type="button"
               class="btn btn-secondary"
@@ -1067,13 +1185,13 @@
 
   <footer class="app-footer">
     <span>Miriam's Quiltcaster</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <span>Built on Samish Island</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
-    <span>100% private — processed locally in your browser</span>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
+    <span>Processed locally in your browser</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <a href="about.html" class="footer-link">Features &amp; Guide</a>
-    <span class="footer-sep" aria-hidden="true">·</span>
+    <span class="footer-sep" aria-hidden="true">/</span>
     <a href="changelog.html" id="open-changelog-btn" class="footer-link">Changelog</a>
   </footer>
 
@@ -1083,8 +1201,8 @@
     <div class="changelog-modal-card">
       <div class="changelog-modal-head">
         <div>
-          <span class="changelog-modal-eyebrow">Release History</span>
           <h2 id="changelog-modal-title">Changelog</h2>
+          <p class="modal-subtitle">Release history and refinements</p>
         </div>
         <button type="button" class="swatch-popover-close" id="changelog-modal-close" aria-label="Close changelog">&times;</button>
       </div>
@@ -1100,8 +1218,8 @@
     <div class="changelog-modal-card save-name-modal-card">
       <div class="changelog-modal-head">
         <div>
-          <span class="changelog-modal-eyebrow">Save Pattern</span>
           <h2 id="save-name-modal-title">Name your quilt</h2>
+          <p class="modal-subtitle">Save pattern file</p>
         </div>
         <button type="button" class="swatch-popover-close" id="save-name-close" aria-label="Close">&times;</button>
       </div>
@@ -1131,8 +1249,8 @@
     <div class="changelog-modal-card save-name-modal-card">
       <div class="changelog-modal-head">
         <div>
-          <span class="changelog-modal-eyebrow">Unsaved Design</span>
           <h2 id="new-quilt-modal-title">Save before starting a new quilt?</h2>
+          <p class="modal-subtitle">Unsaved studio design</p>
         </div>
         <button type="button" class="swatch-popover-close" id="new-quilt-close" aria-label="Close">&times;</button>
       </div>
@@ -1149,6 +1267,6 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <div class="ui-tooltip" id="ui-tooltip" role="tooltip" hidden></div>
-  <script src="app.js?v=127" defer></script>
+  <script src="app.js?v=130" defer></script>
 </body>
 </html>
