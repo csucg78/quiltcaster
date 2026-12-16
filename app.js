@@ -307,6 +307,9 @@
 
     if (state.image) {
       updateQuiltDimensions();
+      if (!state.showingOriginal) {
+        renderQuilt();
+      }
       if (!cropStage.hidden) {
         updateCropLockUI();
         renderCropCanvas();
@@ -1873,7 +1876,7 @@
         normalizedSource = "custom";
       }
 
-      sel.innerHTML = "";
+      sel.replaceChildren();
       state.palette.forEach((c, idx) => {
         const opt = document.createElement("option");
         opt.value = `palette:${idx}`;
@@ -3705,7 +3708,7 @@
   function renderSwatchLibrary(activeColor) {
     if (!swatchLibraryGrid || !activeColor) return;
     const q = (swatchLibrarySearch ? swatchLibrarySearch.value : "").trim().toLowerCase();
-    swatchLibraryGrid.innerHTML = "";
+    swatchLibraryGrid.replaceChildren();
 
     if (activeSwatchLibraryTab === "kona") {
       if (swatchLibraryCaption) swatchLibraryCaption.textContent = "Closest Kona Solids";
@@ -3974,7 +3977,7 @@
   });
 
   function renderPaletteSwatches() {
-    paletteGrid.innerHTML = "";
+    paletteGrid.replaceChildren();
     const canDelete = state.palette.length > 1;
     paletteSizeValue.textContent = `${state.palette.length} ${state.palette.length === 1 ? "color" : "colors"}`;
 
@@ -5043,7 +5046,7 @@
       historyCount.textContent = `${state.historyIndex + 1} / ${total}`;
     }
     if (historyList) {
-      historyList.innerHTML = "";
+      historyList.replaceChildren();
       // Show newest actions at top of stack so users see their trail top-down
       for (let i = state.history.length - 1; i >= 0; i--) {
         const entry = state.history[i];
@@ -5102,14 +5105,12 @@
   }
 
   const saveNameModal = document.getElementById("save-name-modal");
-  const saveNameBackdrop = document.getElementById("save-name-backdrop");
   const saveNameClose = document.getElementById("save-name-close");
   const saveNameCancel = document.getElementById("save-name-cancel");
   const saveNameForm = document.getElementById("save-name-form");
   const saveNameInput = document.getElementById("save-name-input");
 
   const newQuiltModal = document.getElementById("new-quilt-modal");
-  const newQuiltBackdrop = document.getElementById("new-quilt-backdrop");
   const newQuiltClose = document.getElementById("new-quilt-close");
   const newQuiltCancel = document.getElementById("new-quilt-cancel");
   const newQuiltDiscard = document.getElementById("new-quilt-discard");
@@ -5123,12 +5124,12 @@
   }
 
   function closeSaveNameModal() {
-    if (saveNameModal) saveNameModal.hidden = true;
+    if (saveNameModal && saveNameModal.open) saveNameModal.close();
     pendingNewQuiltAfterSave = false;
   }
 
   function closeNewQuiltModal() {
-    if (newQuiltModal) newQuiltModal.hidden = true;
+    if (newQuiltModal && newQuiltModal.open) newQuiltModal.close();
   }
 
   function requestNewQuilt() {
@@ -5145,7 +5146,7 @@
       const title = getCurrentProjectTitle();
       newQuiltCopy.innerHTML = `Your current quilt <strong>${title.replace(/[<>&"]/g, "")}</strong> has unsaved changes. Save a <code>.quilt</code> file so you can reopen it anytime.`;
     }
-    newQuiltModal.hidden = false;
+    if (!newQuiltModal.open) newQuiltModal.showModal();
   }
 
   function openSaveNameModal() {
@@ -5154,15 +5155,16 @@
       return;
     }
     saveNameInput.value = "";
-    saveNameModal.hidden = false;
-    requestAnimationFrame(() => {
-      saveNameInput.focus();
-    });
+    if (!saveNameModal.open) saveNameModal.showModal();
   }
 
+  if (saveNameModal) {
+    saveNameModal.addEventListener("close", () => {
+      pendingNewQuiltAfterSave = false;
+    });
+  }
   if (saveNameClose) saveNameClose.addEventListener("click", closeSaveNameModal);
   if (saveNameCancel) saveNameCancel.addEventListener("click", closeSaveNameModal);
-  if (saveNameBackdrop) saveNameBackdrop.addEventListener("click", closeSaveNameModal);
   if (saveNameForm) {
     saveNameForm.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -5180,7 +5182,6 @@
 
   if (newQuiltClose) newQuiltClose.addEventListener("click", closeNewQuiltModal);
   if (newQuiltCancel) newQuiltCancel.addEventListener("click", closeNewQuiltModal);
-  if (newQuiltBackdrop) newQuiltBackdrop.addEventListener("click", closeNewQuiltModal);
   if (newQuiltDiscard) {
     newQuiltDiscard.addEventListener("click", () => {
       closeNewQuiltModal();
@@ -5196,12 +5197,22 @@
     });
   }
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (saveNameModal && !saveNameModal.hidden) closeSaveNameModal();
-      if (newQuiltModal && !newQuiltModal.hidden) closeNewQuiltModal();
+  // Fallback light-dismiss for browsers without native <dialog closedby="any"> support (e.g. Safari)
+  if (typeof HTMLDialogElement !== "undefined" && !("closedBy" in HTMLDialogElement.prototype)) {
+    const isOutsideDialog = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", (e) => {
+        pressedOutside = isOutsideDialog(e, dialog);
+      });
+      dialog.addEventListener("pointerup", (e) => {
+        if (pressedOutside && isOutsideDialog(e, dialog)) dialog.close();
+      });
     }
-  });
+  }
 
   function savePattern({ skipNamePrompt = false } = {}) {
     if (!state.image) return;
@@ -5634,6 +5645,9 @@
       } else {
         if (quiltPresetSelect) quiltPresetSelect.value = "custom";
         updateQuiltDimensions(finishedSizeInput);
+        if (!state.showingOriginal) {
+          renderQuilt();
+        }
       }
       recordHistory(`Finished unit: ${formatMeasure(val, state.unit)}`, "finished-unit");
     }
@@ -9781,7 +9795,7 @@
 
   function renderPaintFabricStrip() {
     if (!paintFabricStrip) return;
-    paintFabricStrip.innerHTML = "";
+    paintFabricStrip.replaceChildren();
     if (state.paintFabricIdx >= state.palette.length) {
       state.paintFabricIdx = Math.max(0, state.palette.length - 1);
     }
@@ -10960,7 +10974,7 @@
 
   function renderMathMenuPopover() {
     if (!mathMenuPopover) return;
-    mathMenuPopover.innerHTML = "";
+    mathMenuPopover.replaceChildren();
     MATH_PATTERN_CATEGORIES.forEach((cat) => {
       const row = document.createElement("div");
       row.className = "math-cat-row";
@@ -11413,7 +11427,7 @@
     if (mathPropsTitle) mathPropsTitle.textContent = spec.label;
     if (mathReversePalette) mathReversePalette.checked = Boolean(state.mathReversePalette);
 
-    mathPropsBody.innerHTML = "";
+    mathPropsBody.replaceChildren();
     const patternDesc = getGeneratorDescription(state.activeMathPattern);
     if (patternDesc) {
       const descEl = document.createElement("p");
@@ -11666,6 +11680,7 @@
         inp.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
             e.preventDefault();
+            if (e.isComposing || e.keyCode === 229) return;
             applyTideQuery(inp.value, false);
           }
         });
@@ -12071,8 +12086,8 @@
       const envelopes = [];
       let prev = { hhw: 0.85, lhw: 0.7, hlw: 0.35, llw: 0.15 };
       for (let d = 0; d < 30; d++) {
-        const hs = byDay[d].highs.slice().sort((a, b) => b - a);
-        const ls = byDay[d].lows.slice().sort((a, b) => a - b);
+        const hs = byDay[d].highs.toSorted((a, b) => b - a);
+        const ls = byDay[d].lows.toSorted((a, b) => a - b);
         const hhw = hs.length > 0 ? normH(hs[0]) : prev.hhw;
         const lhw = hs.length > 1 ? normH(hs[hs.length - 1]) : hs.length === 1 ? hhw * 0.92 : prev.lhw;
         const llw = ls.length > 0 ? normH(ls[0]) : prev.llw;
@@ -15145,7 +15160,7 @@
 
   function renderCuratedPaletteList() {
     if (!harmonyCuratedList) return;
-    harmonyCuratedList.innerHTML = "";
+    harmonyCuratedList.replaceChildren();
     CURATED_COLOR_PALETTES.forEach((preset) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -15201,7 +15216,7 @@
 
   function renderHarmonyPreviewStrip() {
     if (!harmonyPreviewStrip) return;
-    harmonyPreviewStrip.innerHTML = "";
+    harmonyPreviewStrip.replaceChildren();
     const targets = state.harmonyConfig.lastMathTargets || [];
     state.palette.forEach((color, idx) => {
       const cell = document.createElement("div");
@@ -17268,18 +17283,17 @@
   // --- In-App Changelog Modal (preserves active quilt edits!) ---
   const openChangelogBtn = document.getElementById("open-changelog-btn");
   const changelogModal = document.getElementById("changelog-modal");
-  const changelogModalBackdrop = document.getElementById("changelog-modal-backdrop");
   const changelogModalClose = document.getElementById("changelog-modal-close");
   const changelogModalBody = document.getElementById("changelog-modal-body");
   let changelogLoaded = false;
 
   function closeChangelogModal() {
-    if (changelogModal) changelogModal.hidden = true;
+    if (changelogModal && changelogModal.open) changelogModal.close();
   }
 
   async function openChangelogModal() {
     if (!changelogModal) return;
-    changelogModal.hidden = false;
+    if (!changelogModal.open) changelogModal.showModal();
     if (changelogLoaded || !changelogModalBody) return;
     try {
       const res = await fetch(`changelog.html?v=${Date.now()}`);
@@ -17288,8 +17302,7 @@
       const doc = new DOMParser().parseFromString(html, "text/html");
       const list = doc.querySelector(".release-list");
       if (list) {
-        changelogModalBody.innerHTML = "";
-        changelogModalBody.appendChild(list);
+        changelogModalBody.replaceChildren(list);
         changelogLoaded = true;
       } else {
         changelogModalBody.innerHTML = '<p class="changelog-loading">Could not load release history.</p>';
@@ -17307,12 +17320,6 @@
     });
   }
   if (changelogModalClose) changelogModalClose.addEventListener("click", closeChangelogModal);
-  if (changelogModalBackdrop) changelogModalBackdrop.addEventListener("click", closeChangelogModal);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && changelogModal && !changelogModal.hidden) {
-      closeChangelogModal();
-    }
-  });
 
   // --- Feature 2: Canvas Viewport Zoom, Pan, Pinch & Live Hover Cell Inspector HUD ---
   function updateHoverCellHud(clientX, clientY) {
@@ -17364,7 +17371,7 @@
     }
 
     if (hoverHudSwatches) {
-      hoverHudSwatches.innerHTML = "";
+      hoverHudSwatches.replaceChildren();
       const chipA = document.createElement("span");
       chipA.className = "hover-hud-chip";
       chipA.style.backgroundColor = rgbToHex(palA.r, palA.g, palA.b);

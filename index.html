@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#f7f8f5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -1196,25 +1197,23 @@
   </footer>
 
   <!-- In-App Changelog Modal (never leaves your active quilt!) -->
-  <div class="changelog-modal" id="changelog-modal" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title" hidden>
-    <div class="changelog-modal-backdrop" id="changelog-modal-backdrop"></div>
+  <dialog class="changelog-modal" id="changelog-modal" closedby="any" aria-labelledby="changelog-modal-title">
     <div class="changelog-modal-card">
       <div class="changelog-modal-head">
         <div>
           <h2 id="changelog-modal-title">Changelog</h2>
           <p class="modal-subtitle">Release history and refinements</p>
         </div>
-        <button type="button" class="swatch-popover-close" id="changelog-modal-close" aria-label="Close changelog">&times;</button>
+        <button type="button" class="swatch-popover-close" id="changelog-modal-close" aria-label="Close changelog" autofocus>&times;</button>
       </div>
       <div class="changelog-modal-body" id="changelog-modal-body">
         <p class="changelog-loading">Loading changelog…</p>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Name Your Quilt Before Saving Modal -->
-  <div class="changelog-modal" id="save-name-modal" role="dialog" aria-modal="true" aria-labelledby="save-name-modal-title" hidden>
-    <div class="changelog-modal-backdrop" id="save-name-backdrop"></div>
+  <dialog class="changelog-modal save-name-modal" id="save-name-modal" closedby="any" aria-labelledby="save-name-modal-title">
     <div class="changelog-modal-card save-name-modal-card">
       <div class="changelog-modal-head">
         <div>
@@ -1233,6 +1232,7 @@
             maxlength="60"
             placeholder="e.g. Samish Sunset, Baby Quilt…"
             autocomplete="off"
+            autofocus
           />
         </label>
         <div class="save-name-actions">
@@ -1241,11 +1241,10 @@
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
   <!-- Confirm Save Before Starting New Quilt Modal -->
-  <div class="changelog-modal" id="new-quilt-modal" role="dialog" aria-modal="true" aria-labelledby="new-quilt-modal-title" hidden>
-    <div class="changelog-modal-backdrop" id="new-quilt-backdrop"></div>
+  <dialog class="changelog-modal save-name-modal" id="new-quilt-modal" closedby="any" aria-labelledby="new-quilt-modal-title">
     <div class="changelog-modal-card save-name-modal-card">
       <div class="changelog-modal-head">
         <div>
@@ -1258,14 +1257,20 @@
         <p class="new-quilt-copy" id="new-quilt-copy">Your current quilt has unsaved changes. Save a <code>.quilt</code> file so you can reopen it anytime.</p>
         <div class="save-name-actions new-quilt-actions">
           <button type="button" class="btn btn-ghost btn-danger-ghost" id="new-quilt-discard">Discard</button>
-          <button type="button" class="btn btn-secondary" id="new-quilt-cancel">Cancel</button>
+          <button type="button" class="btn btn-secondary" id="new-quilt-cancel" autofocus>Cancel</button>
           <button type="button" class="btn btn-primary" id="new-quilt-save-continue">Save &amp; New</button>
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script
+    src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+    integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA=="
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+    defer
+  ></script>
   <div class="ui-tooltip" id="ui-tooltip" role="tooltip" hidden></div>
   <script src="app.js?v=130" defer></script>
 </body>
