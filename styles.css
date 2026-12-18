@@ -10,14 +10,6 @@
    ========================================================================== */
 
 @font-face {
-  font-family: "DM Serif Display";
-  src: url("fonts/DMSerifDisplay-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
   font-family: "Plus Jakarta Sans";
   src: url("fonts/PlusJakartaSans-Regular.ttf") format("truetype");
   font-weight: 400;
@@ -76,7 +68,13 @@
 
   --signal: #c83e2b;
   --signal-soft: #fdeeec;
+  --signal-border: #e7b5af;
+  --signal-border-strong: #d48981;
   --danger: #b83227;
+
+  color-scheme: light;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
 
   --radius-frame: 2px;
   --radius: 6px;
@@ -99,10 +97,16 @@ body {
   line-height: 1.48;
   color: var(--text);
   background-color: var(--bg);
+  caret-color: var(--accent);
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 
 a:focus-visible,
@@ -185,13 +189,17 @@ summary:focus-visible,
   display: block;
 }
 
-.brand h1 {
+.brand h1,
+.brand .brand-title {
+  display: block;
   font-family: var(--font-display);
   font-size: 1.32rem;
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.05;
   color: var(--ink);
+  text-decoration: none;
+  text-wrap: balance;
 }
 
 .tagline {
@@ -213,6 +221,7 @@ summary:focus-visible,
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
+  text-decoration: none;
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -822,7 +831,7 @@ summary:focus-visible,
 .error-banner {
   color: var(--danger);
   background: var(--signal-soft);
-  border: 1.5px solid #e7b5af;
+  border: 1.5px solid var(--signal-border);
   padding: 0.65rem 1rem;
   border-radius: var(--radius-sm);
   font-size: 0.88rem;
@@ -1692,8 +1701,8 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 }
 
 .soundwave-rec-btn.is-recording {
-  background: #b91c1c;
-  border-color: #991b1b;
+  background: var(--signal);
+  border-color: var(--danger);
   color: #fff;
   @media (prefers-reduced-motion: no-preference) {
     animation: soundwavePulse 1s ease-in-out infinite;
@@ -1724,7 +1733,7 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 .soundwave-meter-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, var(--accent), #e0823d);
+  background: linear-gradient(90deg, var(--accent), var(--signal));
   border-radius: 999px;
   transition: width 0.06s linear;
 }
@@ -2430,8 +2439,8 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 }
 
 .swatch-popover-close {
-  width: 24px;
-  height: 24px;
+  min-width: 28px;
+  min-height: 28px;
   border-radius: var(--radius-sm);
   border: none;
   background: transparent;
@@ -2766,13 +2775,13 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 }
 
 .swatch-remove {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   line-height: 1;
   display: grid;
   place-items: center;
@@ -2789,7 +2798,7 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 
 @media (hover: none) {
   .swatch-remove {
-    opacity: 0.45;
+    opacity: 0.85;
   }
 }
 
@@ -3159,16 +3168,14 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 }
 
 .export-ruler-select {
-  appearance: none;
-  -webkit-appearance: none;
   font-family: var(--font-sans);
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text);
-  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23526070' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0.5rem center;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 0.3rem 1.55rem 0.3rem 0.58rem;
+  padding: 0.3rem 0.58rem;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -3176,7 +3183,6 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 .export-ruler-select:hover,
 .export-ruler-select:focus-visible {
   border-color: var(--accent);
-  outline: none;
 }
 
 .preview-toolbar-actions .toolbar-pill-group > .btn {
@@ -3620,7 +3626,7 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
   align-items: center;
   justify-content: center;
   min-height: clamp(240px, 46vh, 480px);
-  background-color: #f2f4ef;
+  background-color: var(--surface-subtle);
   background-image:
     linear-gradient(to right, rgba(16, 27, 41, 0.048) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(16, 27, 41, 0.048) 1px, transparent 1px),
@@ -3700,6 +3706,9 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
   max-width: none;
   display: block;
   transform-origin: 0 0;
+}
+
+#quilt-canvas.is-dragging {
   will-change: transform;
 }
 
@@ -3824,7 +3833,6 @@ input[type="range"].harmony-hue-slider::-moz-range-thumb {
 .zoom-preset-select:hover,
 .zoom-preset-select:focus-visible {
   background: var(--surface-muted);
-  outline: none;
 }
 
 /* More Exports Popover */
@@ -4244,12 +4252,12 @@ dialog.changelog-modal::backdrop {
 .new-quilt-actions .btn-danger-ghost {
   margin-right: auto;
   color: var(--danger);
-  border-color: #e7b5af;
+  border-color: var(--signal-border);
 }
 
 .new-quilt-actions .btn-danger-ghost:hover {
   background: var(--signal-soft);
-  border-color: #d48981;
+  border-color: var(--signal-border-strong);
 }
 
 /* Tablet / iPad & Mobile responsiveness */
@@ -4292,13 +4300,17 @@ dialog.changelog-modal::backdrop {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem 0.75rem;
-    padding: 0.75rem 0.85rem;
+    gap: 0.5rem 0.6rem;
+    padding: 0.65rem 0.85rem;
   }
 
   .topbar .brand {
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+  }
+
+  .topbar .tagline {
+    display: none;
   }
 
   .topbar .region-toggle {
@@ -4446,6 +4458,33 @@ dialog.changelog-modal::backdrop {
 .drop-guide-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .swatch-remove,
+  .swatch-popover-close {
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .canvas-zoom-pill .zoom-pill-btn {
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .history-btn {
+    width: 38px;
+  }
+
+  .orientation-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .paint-fabric-chip {
+    width: 34px;
+    height: 34px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
